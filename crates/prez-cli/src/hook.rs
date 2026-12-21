@@ -386,9 +386,18 @@ mod tests {
         s
     }
 
+    /// Tests run in parallel and PREZ_HOME is process-wide: every test uses the same folder.
+    fn test_home() {
+        std::env::set_var("PREZ_HOME", std::env::temp_dir().join("prez-cli-tests"));
+    }
+
+    fn unique() -> u128 {
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos())
+    }
+
     #[test]
     fn post_replaces_noisy_output_and_keeps_shape() {
-        std::env::set_var("PREZ_HOME", std::env::temp_dir().join("prez-test-home"));
+        test_home();
         let out = post_response(&bash_post("cargo build", &noisy()), "'prez'").expect("should compress");
         let u = &out["hookSpecificOutput"]["updatedToolOutput"];
         assert_eq!(out["hookSpecificOutput"]["hookEventName"], "PostToolUse");
@@ -417,7 +426,7 @@ mod tests {
 
     #[test]
     fn post_compresses_grep_and_log_reads_only() {
-        std::env::set_var("PREZ_HOME", std::env::temp_dir().join("prez-hook-test-text"));
+        test_home();
         let hits: String = (0..60).map(|i| format!("src/m{}.rs:{}:        let value_{i} = compute(input, {i});\n", i / 20, i + 10)).collect();
         let grep = json!({"tool_name": "Grep", "tool_input": {"pattern": "compute"},
             "tool_response": {"mode": "content", "numFiles": 3, "filenames": [], "content": hits, "numLines": 60}});
@@ -439,18 +448,16 @@ mod tests {
 
     #[test]
     fn post_replaces_a_repeated_output_with_a_note() {
-        let home = std::env::temp_dir().join("prez-hook-test-repeat");
-        let _ = std::fs::remove_dir_all(home.join("seen"));
-        std::env::set_var("PREZ_HOME", &home);
+        test_home();
         let out: String = (0..120).map(|i| format!("row {i}: value {} unique text here\n", i * 7)).collect();
         let mut v = bash_post("python report.py", &out);
-        v["session_id"] = json!(format!("t{}", std::process::id()));
+        v["session_id"] = json!(format!("t{}-{}", std::process::id(), unique()));
         let first = post_response(&v, "'prez'");
         let note = |r: &Option<Value>| r.as_ref().and_then(|o| o.pointer("/hookSpecificOutput/updatedToolOutput/stdout")).and_then(Value::as_str).map(str::to_string);
         assert!(!note(&first).unwrap_or_default().contains("identical"));
         let second = note(&post_response(&v, "'prez'")).expect("repeat replaced");
         assert!(second.starts_with("[prez: identical") && second.contains("show "), "{second}");
-        v["session_id"] = json!(format!("o{}", std::process::id()));
+        v["session_id"] = json!(format!("o{}-{}", std::process::id(), unique()));
         assert!(!note(&post_response(&v, "'prez'")).unwrap_or_default().contains("identical"));
     }
 
