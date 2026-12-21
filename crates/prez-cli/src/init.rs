@@ -49,6 +49,10 @@ pub fn run(opts: &InitOptions) -> Result<String, String> {
     let exe_shell = format!("'{}'", exe.to_string_lossy().replace('\\', "/"));
     add_hook(&mut settings, "PostToolUse", "Bash|PowerShell", &format!("{exe_shell} hook post"));
     report.push(format!("PostToolUse hook: Bash/PowerShell output is compressed ({})", exe.display()));
+    if cfg!(windows) {
+        add_hook(&mut settings, "SessionStart", "", &format!("{exe_shell} hook session"));
+        report.push("SessionStart hook: starts the PREZ app if it is not running".into());
+    }
     if opts.rewrite {
         add_hook(&mut settings, "PreToolUse", "Bash", &format!("{exe_shell} hook pre"));
         report.push("PreToolUse hook: known build/test commands are run through `prez run` (permission rules see the rewritten command)".into());
@@ -102,7 +106,7 @@ fn write_settings(path: &Path, settings: &Value) -> Result<(), String> {
 
 fn is_prez_command(cmd: &str) -> bool {
     // Also removes hooks installed under the old name (sqz).
-    (cmd.contains("prez") || cmd.contains("sqz")) && (cmd.contains(" hook post") || cmd.contains(" hook pre"))
+    (cmd.contains("prez") || cmd.contains("sqz")) && (cmd.contains(" hook post") || cmd.contains(" hook pre") || cmd.contains(" hook session"))
 }
 
 /// Remove every hook entry whose command is a prez hook; drop groups and

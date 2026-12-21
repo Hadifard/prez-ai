@@ -44,7 +44,7 @@ enum Cmd {
     Gain,
     /// Claude Code hook entry points (called by Claude Code, not by hand).
     Hook {
-        #[arg(value_parser = ["post", "pre"])]
+        #[arg(value_parser = ["post", "pre", "session"])]
         kind: String,
     },
     /// Install the Claude Code hooks (or remove them with --uninstall).
@@ -103,7 +103,11 @@ fn main() -> ExitCode {
         }
         Cmd::Hook { kind } => {
             // Hooks must never break Claude Code: always exit 0.
-            if kind == "pre" { hook::pre() } else { hook::post() }
+            match kind.as_str() {
+                "pre" => hook::pre(),
+                "session" => hook::session(),
+                _ => hook::post(),
+            }
             ExitCode::SUCCESS
         }
         Cmd::Init { project, settings, rewrite, uninstall } => {

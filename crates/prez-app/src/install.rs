@@ -54,7 +54,11 @@ fn install() -> Result<Vec<String>, String> {
            Remove-Item -LiteralPath (Join-Path $d 'sqz Studio.lnk') -ErrorAction SilentlyContinue; \
            $p = Join-Path $d 'PREZ.lnk'; $s = $w.CreateShortcut($p); \
            $s.TargetPath = '{exe}'; $s.WorkingDirectory = '{dir}'; $s.IconLocation = '{ico},0'; \
-           $s.Description = 'PREZ - token compression for Claude'; $s.Save(); Write-Output $p }}",
+           $s.Description = 'PREZ - token compression for Claude'; $s.Save(); Write-Output ('shortcut: ' + $p) }}; \
+         $a = New-ScheduledTaskAction -Execute '{exe}' -WorkingDirectory '{dir}'; \
+         $t = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0 -MultipleInstances IgnoreNew; \
+         Register-ScheduledTask -TaskName 'PREZ' -Action $a -Settings $t -Description 'Starts PREZ outside Claude' -Force | Out-Null; \
+         Write-Output 'scheduled task: PREZ'",
         exe = ps(&exe),
         dir = ps(&bin),
         ico = ps(&ico),
@@ -66,7 +70,7 @@ fn install() -> Result<Vec<String>, String> {
         return Err(format!("shortcuts: {}", String::from_utf8_lossy(&out.stderr)));
     }
     for line in String::from_utf8_lossy(&out.stdout).lines() {
-        log.push(format!("shortcut: {line}"));
+        log.push(line.to_string());
     }
 
     let value = format!("\"{}\" --background", exe.display());
@@ -76,6 +80,10 @@ fn install() -> Result<Vec<String>, String> {
         .unwrap_or(false);
     let _ = hidden(Command::new("reg").args(["delete", RUN_KEY, "/v", "sqz", "/f"])).status();
     log.push(format!("autostart at sign-in: {}", if ok { "on" } else { "FAILED" }));
+    // Start the installed copy through the Task Scheduler, outside any job
+    // object of the process that ran the installer.
+    let started = hidden(Command::new("schtasks").args(["/run", "/tn", "PREZ"])).status().map(|s| s.success()).unwrap_or(false);
+    log.push(format!("started: {}", if started { "yes" } else { "no" }));
     Ok(log)
 }
 

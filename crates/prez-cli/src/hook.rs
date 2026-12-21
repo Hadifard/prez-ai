@@ -30,6 +30,26 @@ pub fn post() {
     }
 }
 
+/// SessionStart: make sure the PREZ app runs. It is started by the Task
+/// Scheduler, not as our child: processes started from inside Claude live in
+/// its job object and would be closed together with Claude.
+pub fn session() {
+    let mut sink = String::new();
+    let _ = std::io::stdin().read_to_string(&mut sink);
+    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], 47815));
+    if std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(300)).is_ok() {
+        return;
+    }
+    let mut cmd = std::process::Command::new("schtasks");
+    cmd.args(["/run", "/tn", "PREZ"]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    let _ = cmd.status();
+}
+
 pub fn pre() {
     let Some(input) = read_stdin_json() else { return };
     if let Some(out) = pre_response(&input, &self_invocation(&input)) {
