@@ -203,6 +203,12 @@ fn main() {
                             let _ = tray.set_tooltip(Some(t));
                         }
                     }
+                    "open" => {
+                        // Only the project's own GitHub page, opened in the default browser.
+                        if let Some(url) = m["v"].as_str().filter(|u| u.starts_with("https://github.com/")) {
+                            let _ = std::process::Command::new("explorer").arg(url).spawn();
+                        }
+                    }
                     "jserr" => debug_log(&format!("page error: {}", m["m"])),
                     _ => {}
                 }
