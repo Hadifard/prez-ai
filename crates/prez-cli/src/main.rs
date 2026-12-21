@@ -69,7 +69,7 @@ fn main() -> ExitCode {
         Cmd::Compress { file, max_tokens } => match read_input(file.as_deref()) {
             Ok(text) => {
                 let max_tokens = max_tokens.unwrap_or_else(|| Config::load().budget());
-                let out = compress(&text, &Options { max_tokens });
+                let out = compress(&text, &Options { max_tokens, ..Options::default() });
                 let mut body = out.text;
                 if out.lossy {
                     if let Ok(id) = store::save_blob(&text) {
@@ -142,8 +142,9 @@ fn run(command: &[String], max_tokens: Option<usize>) -> ExitCode {
         let _ = io::stderr().write_all(&output.stderr);
         return exit_code(&output.status);
     }
-    let out = compress(&stdout_raw, &Options { max_tokens });
-    let err = compress(&stderr_raw, &Options { max_tokens: (max_tokens / 2).max(200) });
+    let opts = |max_tokens| Options { max_tokens, command: command.join(" "), level: config.level };
+    let out = compress(&stdout_raw, &opts(max_tokens));
+    let err = compress(&stderr_raw, &opts((max_tokens / 2).max(200)));
 
     let mut stdout_text = out.text;
     if out.lossy || err.lossy {

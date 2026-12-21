@@ -21,7 +21,7 @@ use std::io::Read;
 
 /// Outputs below this many tokens are left alone: little to gain, and an
 /// unchanged small output is always the safest.
-const MIN_TOKENS: usize = 250;
+const MIN_TOKENS: usize = 80;
 
 pub fn post() {
     let Some(input) = read_stdin_json() else { return };
@@ -86,8 +86,9 @@ pub fn post_response(input: &Value, prez: &str) -> Option<Value> {
         return None;
     }
     let max_tokens = config.budget();
-    let out = compress(stdout, &Options { max_tokens });
-    let err = compress(stderr, &Options { max_tokens: (max_tokens / 2).max(200) });
+    let opts = |max_tokens| Options { max_tokens, command: command.to_string(), level: config.level };
+    let out = compress(stdout, &opts(max_tokens));
+    let err = compress(stderr, &opts((max_tokens / 2).max(200)));
     if out.text == stdout && err.text == stderr {
         return None;
     }
@@ -184,6 +185,13 @@ fn skip_command(command: &str) -> bool {
 }
 
 fn label(command: &str) -> String {
+    // The programs that ran, not `cd` or variable assignments.
+    let progs = prez_core::filters::programs(command);
+    if let Some(p) = progs.iter().find(|p| !matches!(p.name.as_str(), "grep" | "head" | "tail" | "select-object" | "select" | "sort" | "out-string")).or(progs.first()) {
+        let sub = p.sub.trim_start_matches('-');
+        let simple = !sub.is_empty() && sub.len() <= 20 && sub.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+        return if simple { format!("{} {sub}", p.name) } else { p.name.clone() };
+    }
     let words: Vec<&str> = command.split_whitespace().filter(|w| !w.contains('=')).take(2).collect();
     match words.as_slice() {
         [a, b] if !b.starts_with('-') && !b.contains(['/', '\\', '"', '\'']) => format!("{a} {b}"),
@@ -241,7 +249,9 @@ mod tests {
         assert_eq!(u["isImage"], false);
         let text = u["stdout"].as_str().unwrap();
         assert!(text.contains("error[E0308]"));
-        assert!(text.contains("'prez' show "));
+        // The cargo filter drops `Compiling` lines without losing information,
+        // so no "full output" note is needed.
+        assert!(!text.contains("Compiling"));
         assert!(text.len() < noisy().len() / 4);
     }
 

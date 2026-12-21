@@ -295,8 +295,8 @@ const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).
 const C = {raw: css('--raw'), sent: css('--sent'), saved: css('--saved'), warn: css('--warn'), risk: css('--risk'),
   line: css('--line'), line2: css('--line2'), line3: css('--line3'), dim: css('--dim'), dim2: css('--dim2'), mid: css('--mid'), text: css('--text'), panel: css('--panel')};
 const MONO = '"Cascadia Mono", Consolas, monospace', SANS = '"Segoe UI Variable Text", "Segoe UI", sans-serif';
-const STAGES = [['ansi', 'ANSI'], ['whitespace', 'WS'], ['stack', 'STACK'], ['dedupe', 'DEDUP'], ['similar', 'SIMILAR'], ['budget', 'BUDGET']];
-const STAGE_NAMES = {ansi: 'Colors & progress bars', whitespace: 'Blank lines & spacing', stack: 'Library stack frames', dedupe: 'Repeated lines', similar: 'Similar lines', budget: 'Token budget cut', unknown: 'Unattributed (older records)'};
+const STAGES = [['filter', 'CMD'], ['ansi', 'ANSI'], ['whitespace', 'WS'], ['stack', 'STACK'], ['dedupe', 'DEDUP'], ['similar', 'SIMILAR'], ['budget', 'BUDGET']];
+const STAGE_NAMES = {filter: 'Command filters', ansi: 'Colors & progress bars', whitespace: 'Blank lines & spacing', stack: 'Library stack frames', dedupe: 'Repeated lines', similar: 'Similar lines', budget: 'Token budget cut', unknown: 'Unattributed (older records)'};
 const USE = [{k: 'a', name: 'input', c: css('--u-in')}, {k: 'w', name: 'cache write', c: css('--u-cw')}, {k: 'r', name: 'cache read', c: css('--u-cr')}, {k: 'o', name: 'output', c: css('--u-out')}];
 const RANGE_NAMES = {900000: '15M', 3600000: '1H', 86400000: '24H', 604800000: '7D'};
 

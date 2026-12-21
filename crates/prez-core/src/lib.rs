@@ -2,6 +2,7 @@
 //!
 //! Pipeline:
 //! 1. `ansi::clean`        escapes, `\r` redraws, control chars        (lossless for meaning)
+//!    `filters::apply`     command-aware noise removal / reformatting (see filters.rs)
 //! 2. normalise            trailing spaces, blank-line runs            (lossless)
 //! 3. `stack::fold`        library stack frames                        (lossy, low value)
 //! 4. `collapse::exact`    identical consecutive lines → count         (lossless)
@@ -14,6 +15,7 @@
 pub mod ansi;
 pub mod budget;
 pub mod collapse;
+pub mod filters;
 pub mod settings;
 pub mod signal;
 pub mod stack;
@@ -25,11 +27,15 @@ pub use tokens::estimate;
 pub struct Options {
     /// Token budget for the compressed text.
     pub max_tokens: usize,
+    /// The shell command that produced the text; selects command filters.
+    pub command: String,
+    /// Compression level 1-5 (see `settings::LEVELS`).
+    pub level: u8,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Self { max_tokens: 2500 }
+        Self { max_tokens: 2500, command: String::new(), level: settings::RECOMMENDED_LEVEL }
     }
 }
 
@@ -46,7 +52,7 @@ pub struct Output {
 }
 
 /// Stage names, in pipeline order.
-pub const STAGES: &[&str] = &["ansi", "whitespace", "stack", "dedupe", "similar", "budget"];
+pub const STAGES: &[&str] = &["ansi", "filter", "whitespace", "stack", "dedupe", "similar", "budget"];
 
 pub fn compress(input: &str, opts: &Options) -> Output {
     let tokens_in = estimate(input);
@@ -54,6 +60,8 @@ pub fn compress(input: &str, opts: &Options) -> Output {
 
     let cleaned = ansi::clean(input);
     tracker.step("ansi", estimate(&cleaned));
+    let cleaned = if opts.command.is_empty() { cleaned } else { filters::apply(&opts.command, &cleaned, opts.level) };
+    tracker.step("filter", estimate(&cleaned));
 
     let lines = normalise(&cleaned);
     tracker.step("whitespace", total_cost(&lines));
@@ -157,7 +165,7 @@ mod tests {
             s.push_str(&format!("\x1b[32m   Compiling\x1b[0m dep{i} v0.{i}.0\n"));
         }
         s.push_str("\x1b[31merror[E0308]\x1b[0m: mismatched types\n  --> src/main.rs:4:5\n");
-        let out = compress(&s, &Options { max_tokens: 400 });
+        let out = compress(&s, &Options { max_tokens: 400, ..Options::default() });
         assert!(out.lossy);
         assert!(out.text.contains("error[E0308]: mismatched types"));
         assert!(out.text.contains("--> src/main.rs:4:5"));
