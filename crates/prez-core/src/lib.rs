@@ -35,7 +35,7 @@ pub struct Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Self { max_tokens: 2500, command: String::new(), level: settings::RECOMMENDED_LEVEL }
+        Self { max_tokens: 1200, command: String::new(), level: settings::RECOMMENDED_LEVEL }
     }
 }
 

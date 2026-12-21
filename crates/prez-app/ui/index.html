@@ -298,8 +298,8 @@ const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).
 const C = {raw: css('--raw'), sent: css('--sent'), saved: css('--saved'), warn: css('--warn'), risk: css('--risk'),
   line: css('--line'), line2: css('--line2'), line3: css('--line3'), dim: css('--dim'), dim2: css('--dim2'), mid: css('--mid'), text: css('--text'), panel: css('--panel')};
 const MONO = '"Cascadia Mono", Consolas, monospace', SANS = '"Segoe UI Variable Text", "Segoe UI", sans-serif';
-const STAGES = [['filter', 'CMD'], ['ansi', 'ANSI'], ['whitespace', 'WS'], ['stack', 'STACK'], ['dedupe', 'DEDUP'], ['similar', 'SIMILAR'], ['budget', 'BUDGET']];
-const STAGE_NAMES = {filter: 'Command filters', ansi: 'Colors & progress bars', whitespace: 'Blank lines & spacing', stack: 'Library stack frames', dedupe: 'Repeated lines', similar: 'Similar lines', budget: 'Token budget cut', unknown: 'Unattributed (older records)'};
+const STAGES = [['filter', 'CMD'], ['ansi', 'ANSI'], ['whitespace', 'WS'], ['stack', 'STACK'], ['dedupe', 'DEDUP'], ['similar', 'SIMILAR'], ['repeat', 'REPEAT'], ['budget', 'BUDGET']];
+const STAGE_NAMES = {filter: 'Command filters', ansi: 'Colors & progress bars', whitespace: 'Blank lines & spacing', stack: 'Library stack frames', dedupe: 'Repeated lines', similar: 'Similar lines', repeat: 'Repeated outputs', budget: 'Token budget cut', unknown: 'Unattributed (older records)'};
 const USE = [{k: 'a', name: 'input', c: css('--u-in')}, {k: 'w', name: 'cache write', c: css('--u-cw')}, {k: 'r', name: 'cache read', c: css('--u-cr')}, {k: 'o', name: 'output', c: css('--u-out')}];
 const RANGE_NAMES = {900000: '15M', 3600000: '1H', 86400000: '24H', 604800000: '7D'};
 
@@ -312,7 +312,7 @@ function fit(cv) {
 
 // ---------------- state ----------------
 const S = {
-  sqz: [], usage: new Map(), cfg: null, sessionStart: Date.now(), opened: Date.now(),
+  sqz: [], pass: [], usage: new Map(), cfg: null, sessionStart: Date.now(), opened: Date.now(),
   range: 86400000, filter: 'c', log: [], A: null, dirty: true, visible: true, hidden: new Set(), claudeLoaded: false, last: null,
 };
 
@@ -329,7 +329,7 @@ window.prez = {
   },
   hookResult(ok) { toast(ok ? 'Hook installed. Restart Claude Code once.' : 'Could not install the hook (prez.exe not found).'); },
   resetDone(ok, t) {
-    S.sqz = []; S.log = S.log.filter(e => e.kind === 'l'); S.sessionStart = t; S.last = null;
+    S.sqz = []; S.pass = []; S.log = S.log.filter(e => e.kind === 'l'); S.sessionStart = t; S.last = null;
     $('#last').textContent = 'Counters reset'; renderLog(); S.dirty = true;
     toast(ok ? 'Counters reset. Previous history archived.' : 'Reset failed: the stats file is in use.');
   },
@@ -339,6 +339,11 @@ window.prez = {
 function ingest(b) {
   const live = b.type === 'delta';
   for (const r of b.prez || b.sqz || []) {
+    // Passed through unchanged (or under 5% smaller, as older records were): not a compression.
+    const t = r.ts_ms || r.ts * 1000, src = r.source || 'hook';
+    if (src === 'pass' || ((src === 'hook' || src === 'run') && r.before && (r.before - r.after) / r.before < .05)) {
+      S.pass.push({t, before: r.before || 0}); if (live) flow.event({kind: 'p', before: r.before || 0, after: r.before || 0, stages: {}}); continue;
+    }
     const e = {kind: r.source === 'bypass' ? 'b' : 'c', t: r.ts_ms || r.ts * 1000, cmd: r.cmd || '?', before: r.before || 0, after: r.after || 0,
       project: r.project || '', stages: r.stages || {}};
     S.sqz.push(e);
@@ -456,7 +461,7 @@ function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('s
 const shortModel = m => (m || '?').replace(/^claude-/, '').replace(/-\d{8}$/, '');
 function aggregate() {
   const now = Date.now(), from = now - S.range, N = 48, step = S.range / N;
-  const A = {from, N, step, all: 0, allB: 0, sesB: 0, allN: 0, first: null, ses: 0, sesN: 0, rb: 0, ra: 0, rN: 0,
+  const A = {from, N, step, covC: 0, covP: 0, all: 0, allB: 0, sesB: 0, allN: 0, first: null, ses: 0, sesN: 0, rb: 0, ra: 0, rN: 0,
     nowB: 0, nowA: 0, nowN: 0, cmds: new Map(), stages: new Map(),
     bS: new Float64Array(N), bV: new Float64Array(N), u: {a: 0, o: 0, r: 0, w: 0}, turns: 0,
     bu: {a: new Float64Array(N), o: new Float64Array(N), r: new Float64Array(N), w: new Float64Array(N)}, flow5: {s: 0, v: 0}};
@@ -464,8 +469,9 @@ function aggregate() {
     const saved = Math.max(0, e.before - e.after);
     A.all += saved; A.allB += e.before; if (e.kind === 'c') { A.allN++; A.first ??= e.t; }
     if (e.t >= S.sessionStart) { A.ses += saved; A.sesB += e.before; if (e.kind === 'c') A.sesN++; }
-    if (now - e.t < 900e3) { A.nowB += e.before; A.nowA += e.after; if (e.kind === 'c') A.nowN++; }
+    if (now - e.t < 900e3 && e.kind === 'c') { A.nowB += e.before; A.nowA += e.after; A.nowN++; }
     if (now - e.t < 300e3) { A.flow5.s += e.after; A.flow5.v += saved; }
+    if (now - e.t < 900e3 && e.kind === 'c') A.covC += e.before;
     if (e.t < from) continue;
     A.rb += e.before; A.ra += e.after; A.rN++;
     if (saved) A.cmds.set(e.cmd, (A.cmds.get(e.cmd) || 0) + saved);
@@ -478,6 +484,7 @@ function aggregate() {
     A.turns++; const i = Math.min(N - 1, (u.t - from) / step | 0);
     for (const k of 'aorw') { A.u[k] += u[k]; A.bu[k][i] += u[k]; }
   }
+  for (const p of S.pass) if (now - p.t < 900e3) A.covP += p.before;
   A.rs = A.rb - A.ra; A.ut = A.u.a + A.u.o + A.u.r + A.u.w;
   return A;
 }
@@ -498,7 +505,8 @@ function drawKpis(A) {
   // Hero: the live ratio of the last 15 minutes, else the average of the range.
   if (A.nowB > 0) {
     const r = (A.nowB - A.nowA) / A.nowB; tween('k-now', r, v => pct(v)); $('#k-now-bar').style.width = pct(r);
-    $('#k-now-s').textContent = `last 15 min · ${A.nowN} output${A.nowN === 1 ? '' : 's'}`;
+    const cov = A.covC + A.covP ? A.covC / (A.covC + A.covP) : 1;
+    $('#k-now-s').textContent = `last 15 min · ${A.nowN} output${A.nowN === 1 ? '' : 's'} · ${pct(cov)} of output handled`;
   } else if (A.rb > 0) {
     const r = A.rs / A.rb; tween('k-now', r, v => pct(v)); $('#k-now-bar').style.width = pct(r);
     $('#k-now-s').textContent = RANGE_NAMES[S.range] + ' average';
@@ -556,7 +564,7 @@ const flow = {
     for (let i = 0; i < n; i++) this.spawn(byp ? 'b' : (Math.random() < ratio ? 'v' : 's'), i * .018 + Math.random() * .2);
     this.hopper = Math.min(1, this.hopper + .25 + Math.log10(e.before + 1) / 12);
     for (const [k] of STAGES) if ((e.stages || {})[k]) this.act[k] = 1;
-    if (!bypass) this.tag.push({txt: '−' + pct(ratio), life: 0});
+    if (!bypass && ratio > 0) this.tag.push({txt: '−' + pct(ratio), life: 0});
   },
   llm() { this.llmPulse = 1; },
   spawn(to, delay = 0) { this.P.push({to, seg: 0, t: -delay, sp: .45 + Math.random() * .3, j: (Math.random() - .5)}); },

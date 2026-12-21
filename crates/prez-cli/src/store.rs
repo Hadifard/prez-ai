@@ -92,11 +92,46 @@ pub fn records() -> Vec<Record> {
         .collect()
 }
 
-fn fnv1a(bytes: &[u8]) -> u64 {
+pub fn fnv1a(bytes: &[u8]) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325;
     for b in bytes {
         h ^= *b as u64;
         h = h.wrapping_mul(0x100000001b3);
     }
     h
+}
+
+/// Outputs already shown in a Claude session, by content key → blob id, so a
+/// repeat of the very same output can be replaced by a short note.
+fn seen_path(session: &str) -> Option<std::path::PathBuf> {
+    let clean: String = session.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(80).collect();
+    (!clean.is_empty()).then(|| home().join("seen").join(format!("{clean}.txt")))
+}
+
+pub fn seen(session: &str, key: u64) -> Option<String> {
+    let text = fs::read_to_string(seen_path(session)?).ok()?;
+    let k = format!("{key:016x} ");
+    text.lines().find_map(|l| l.strip_prefix(&k).map(str::to_string))
+}
+
+pub fn remember(session: &str, key: u64, id: &str) {
+    let Some(path) = seen_path(session) else { return };
+    let Some(dir) = path.parent() else { return };
+    if fs::create_dir_all(dir).is_err() {
+        return;
+    }
+    if key % 64 == 0 {
+        // Now and then, forget sessions untouched for three days.
+        if let Ok(rd) = fs::read_dir(dir) {
+            for e in rd.flatten() {
+                let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() > 3 * 86400);
+                if old {
+                    let _ = fs::remove_file(e.path());
+                }
+            }
+        }
+    }
+    if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(f, "{key:016x} {id}");
+    }
 }

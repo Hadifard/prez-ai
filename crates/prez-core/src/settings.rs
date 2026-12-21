@@ -29,10 +29,10 @@ pub fn user_home() -> PathBuf {
 /// give each command's output a smaller token budget.
 pub const LEVELS: &[Level] = &[
     Level { n: 1, name: "Minimal", budget: 8000 },
-    Level { n: 2, name: "Balanced", budget: 2500 },
-    Level { n: 3, name: "Firm", budget: 1500 },
-    Level { n: 4, name: "Aggressive", budget: 800 },
-    Level { n: 5, name: "Maximum", budget: 400 },
+    Level { n: 2, name: "Balanced", budget: 1200 },
+    Level { n: 3, name: "Firm", budget: 800 },
+    Level { n: 4, name: "Aggressive", budget: 500 },
+    Level { n: 5, name: "Maximum", budget: 300 },
 ];
 pub const RECOMMENDED_LEVEL: u8 = 2;
 /// Levels up to this one are not expected to hurt answer quality.

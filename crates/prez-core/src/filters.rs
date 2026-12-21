@@ -117,6 +117,9 @@ pub fn apply(command: &str, text: &str, level: u8) -> String {
     if has(&["pip", "pip3", "uv", "conda", "pipx"]) {
         lines = pip(lines);
     }
+    if has(&["python", "python3", "py", "ipython", "jupyter", "pytest", "py.test"]) {
+        lines = python(lines, level);
+    }
     if has(&["ls", "dir", "get-childitem", "gci", "ll"]) {
         lines = listing(lines, level);
     }
@@ -647,6 +650,45 @@ fn tables(lines: Vec<String>) -> Vec<String> {
         .collect()
 }
 
+static NP_SCALAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"np\.(?:float|int|uint|bool_|str_)\d*\(([^()]*)\)").unwrap());
+static LONG_FLOAT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(^|[^\w.])(-?\d+\.\d{7,})(e[+-]?\d+)?([^\w.]|$)").unwrap());
+
+/// Script output: numpy scalar reprs → plain numbers; from level 2, floats
+/// with 7+ decimals → 6 significant digits and wide column padding → 2 spaces.
+fn python(lines: Vec<String>, level: u8) -> Vec<String> {
+    lines
+        .into_iter()
+        .map(|l| {
+            if is_important(&l) && l.contains("Error") {
+                return l;
+            }
+            let mut l = NP_SCALAR.replace_all(&l, "$1").into_owned();
+            if level >= 2 {
+                l = LONG_FLOAT
+                    .replace_all(&l, |c: &regex::Captures| {
+                        let v: f64 = format!("{}{}", &c[2], c.get(3).map_or("", |m| m.as_str())).parse().unwrap_or(0.0);
+                        format!("{}{}{}", &c[1], short_float(v), &c[4])
+                    })
+                    .into_owned();
+                if l.matches("   ").count() >= 2 {
+                    l = WIDE_GAP.replace_all(&l, "$1  ").into_owned();
+                }
+            }
+            l
+        })
+        .collect()
+}
+
+fn short_float(v: f64) -> String {
+    if v == 0.0 || !v.is_finite() {
+        return v.to_string();
+    }
+    let digits = (5 - v.abs().log10().floor() as i32).clamp(0, 12) as usize;
+    let s = format!("{v:.digits$}");
+    let s = if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s };
+    if s.trim_start_matches(['-', '0', '.']).is_empty() { format!("{v:.5e}") } else { s }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -739,6 +781,15 @@ mod tests {
     fn tables_lose_padding() {
         let s = "Name       Id  CPU\n----       --  ---\nclaude   1234  5.2\n\nProcessId      : 15220\nCommandLine    : rtk gain\n";
         assert_eq!(apply("Get-Process | Format-List", s, 2), "Name  Id  CPU\nclaude  1234  5.2\n\nProcessId: 15220\nCommandLine: rtk gain\n");
+    }
+
+    #[test]
+    fn python_numbers() {
+        let s = "hist [(0, 32, np.float64(0.5113)), (3, np.int64(7))] best 0.24118378071297983\nindex8   1.00 P18    16s    0.82 P32\n";
+        assert_eq!(apply("python - <<E", s, 2), "hist [(0, 32, 0.5113), (3, 7)] best 0.241184\nindex8  1.00 P18  16s  0.82 P32\n");
+        assert_eq!(apply("python x.py", "v=0.24118378071297983\n", 1), "v=0.24118378071297983\n");
+        assert_eq!(short_float(1234.567891234), "1234.57");
+        assert_eq!(short_float(-0.000012345678), "-0.0000123457");
     }
 
     #[test]

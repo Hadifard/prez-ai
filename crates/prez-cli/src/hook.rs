@@ -23,6 +23,35 @@ use std::io::Read;
 /// unchanged small output is always the safest.
 const MIN_TOKENS: usize = 80;
 
+/// A change must save at least 5%; below that the output passes through
+/// unchanged and is logged as `pass` (it then does not count as compressed).
+fn worth(before: usize, after: usize) -> bool {
+    after * 100 <= before * 95
+}
+
+/// Repeats of an identical output in one session are replaced by a note from
+/// this size on.
+const REPEAT_MIN_TOKENS: usize = 150;
+
+/// The same output seen before in this session: the note that replaces it.
+/// Otherwise the output is remembered for next time.
+fn repeat(input: &Value, key_parts: &[&str], full: &str, before: usize, what: &str, prez: &str) -> Option<String> {
+    if before < REPEAT_MIN_TOKENS {
+        return None;
+    }
+    let session = input.get("session_id").and_then(Value::as_str)?;
+    let key = store::fnv1a(key_parts.join("\u{0}").as_bytes());
+    if let Some(id) = store::seen(session, key) {
+        return Some(format!(
+            "[prez: identical to the output of this same {what} earlier in this session; nothing changed since. Full text: {prez} show {id}]\n"
+        ));
+    }
+    if let Ok(id) = store::save_blob(full) {
+        store::remember(session, key, &id);
+    }
+    None
+}
+
 pub fn post() {
     let Some(input) = read_stdin_json() else { return };
     if let Some(out) = post_response(&input, &self_invocation(&input)) {
@@ -87,17 +116,27 @@ pub fn post_response(input: &Value, prez: &str) -> Option<Value> {
         store::record(&label(command), before, before, store::Extra { source: "bypass", project, stages: &[] });
         return None;
     }
+    let full = if stderr.is_empty() { stdout.to_string() } else { format!("{stdout}\n--- stderr ---\n{stderr}") };
+    if let Some(note) = repeat(input, &[tool, command, stdout, stderr], &full, before, "command", prez) {
+        let after = estimate(&note);
+        store::record(&label(command), before, after, store::Extra { source: "hook", project, stages: &[("repeat", before - after)] });
+        let mut updated = response.clone();
+        updated.insert("stdout".into(), Value::String(note));
+        updated.insert("stderr".into(), Value::String(String::new()));
+        return Some(json!({"hookSpecificOutput": {"hookEventName": "PostToolUse", "updatedToolOutput": Value::Object(updated)}}));
+    }
     let max_tokens = config.budget();
     let opts = |max_tokens| Options { max_tokens, command: command.to_string(), level: config.level };
     let out = compress(stdout, &opts(max_tokens));
     let err = compress(stderr, &opts((max_tokens / 2).max(200)));
+    let pass = || store::record(&label(command), before, before, store::Extra { source: "pass", project, stages: &[] });
     if out.text == stdout && err.text == stderr {
+        pass();
         return None;
     }
 
     let mut new_stdout = out.text;
     if out.lossy || err.lossy {
-        let full = if stderr.is_empty() { stdout.to_string() } else { format!("{stdout}\n--- stderr ---\n{stderr}") };
         let id = store::save_blob(&full).ok()?;
         new_stdout.push_str(&format!(
             "\n[prez: output shortened ~{before}→~{} tokens. Full output: {prez} show {id}]\n",
@@ -105,7 +144,8 @@ pub fn post_response(input: &Value, prez: &str) -> Option<Value> {
         ));
     }
     let after = estimate(&new_stdout) + estimate(&err.text);
-    if after >= before {
+    if !worth(before, after) {
+        pass();
         return None;
     }
     let stages: Vec<_> = out.stages.iter().chain(&err.stages).cloned().collect();
@@ -159,6 +199,13 @@ fn text_tool_response(input: &Value, tool: &str, prez: &str) -> Option<Value> {
         store::record(&label, before, before, store::Extra { source: "bypass", project, stages: &[] });
         return None;
     }
+    let what = if tool == "Grep" { "search" } else { "file read" };
+    let key_input = input.get("tool_input").map(Value::to_string).unwrap_or_default();
+    if let Some(note) = repeat(input, &[tool, &key_input, &text], &text, before, what, prez) {
+        let after = estimate(&note);
+        store::record(&label, before, after, store::Extra { source: "hook", project, stages: &[("repeat", before - after)] });
+        return Some(replace_text(response, tool, pointer, note));
+    }
     let out = compress(&text, &Options { max_tokens: config.budget(), command, level: config.level });
     let mut new_text = out.text;
     if out.lossy {
@@ -166,13 +213,19 @@ fn text_tool_response(input: &Value, tool: &str, prez: &str) -> Option<Value> {
         new_text.push_str(&format!("\n[prez: shortened ~{before}→~{} tokens. Full text: {prez} show {id}]\n", out.tokens_out));
     }
     let after = estimate(&new_text);
-    // Small wins are not worth a changed Read/Grep result.
-    if after * 10 > before * 9 {
+    if !worth(before, after) {
+        store::record(&label, before, before, store::Extra { source: "pass", project, stages: &[] });
         return None;
     }
     store::record(&label, before, after, store::Extra { source: "hook", project, stages: &out.stages });
+    Some(replace_text(response, tool, pointer, new_text))
+}
+
+fn replace_text(response: &serde_json::Map<String, Value>, tool: &str, pointer: &str, new_text: String) -> Value {
     let mut updated = Value::Object(response.clone());
-    *updated.pointer_mut(pointer)? = Value::String(new_text.clone());
+    if let Some(v) = updated.pointer_mut(pointer) {
+        *v = Value::String(new_text.clone());
+    }
     if tool == "Read" {
         // Line numbers are shown from startLine; keep the count consistent.
         if let Some(n) = updated.pointer_mut("/file/numLines") {
@@ -181,12 +234,12 @@ fn text_tool_response(input: &Value, tool: &str, prez: &str) -> Option<Value> {
     } else if let Some(n) = updated.get_mut("numLines") {
         *n = json!(new_text.lines().count());
     }
-    Some(json!({
+    json!({
         "hookSpecificOutput": {
             "hookEventName": "PostToolUse",
             "updatedToolOutput": updated
         }
-    }))
+    })
 }
 
 fn short(s: &str, max: usize) -> String {
@@ -357,6 +410,23 @@ mod tests {
         assert!(post_response(&read("C:/x/main.py"), "'prez'").is_none(), "source files stay exact");
         let files = json!({"tool_name": "Grep", "tool_input": {}, "tool_response": {"mode": "files_with_matches", "filenames": ["a"]}});
         assert!(post_response(&files, "'prez'").is_none());
+    }
+
+    #[test]
+    fn post_replaces_a_repeated_output_with_a_note() {
+        let home = std::env::temp_dir().join("prez-hook-test-repeat");
+        let _ = std::fs::remove_dir_all(home.join("seen"));
+        std::env::set_var("PREZ_HOME", &home);
+        let out: String = (0..120).map(|i| format!("row {i}: value {} unique text here\n", i * 7)).collect();
+        let mut v = bash_post("python report.py", &out);
+        v["session_id"] = json!(format!("t{}", std::process::id()));
+        let first = post_response(&v, "'prez'");
+        let note = |r: &Option<Value>| r.as_ref().and_then(|o| o.pointer("/hookSpecificOutput/updatedToolOutput/stdout")).and_then(Value::as_str).map(str::to_string);
+        assert!(!note(&first).unwrap_or_default().contains("identical"));
+        let second = note(&post_response(&v, "'prez'")).expect("repeat replaced");
+        assert!(second.starts_with("[prez: identical") && second.contains("show "), "{second}");
+        v["session_id"] = json!(format!("o{}", std::process::id()));
+        assert!(!note(&post_response(&v, "'prez'")).unwrap_or_default().contains("identical"));
     }
 
     #[test]
