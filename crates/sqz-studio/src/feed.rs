@@ -1,0 +1,291 @@
+//! Live data for the window.
+//!
+//! Two sources, both followed like `tail -f`:
+//! - sqz's own `stats.jsonl`: every compression (before/after tokens, stages).
+//! - Claude Code's session logs (`~/.claude/projects/**/*.jsonl`): the real
+//!   token usage of every model response (input, output, cache read/write).
+//!
+//! Everything is read-only and local.
+
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::fs::{self, File};
+use std::io::{Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+/// Claude logs older than this are not loaded at start.
+const HISTORY: Duration = Duration::from_secs(7 * 24 * 3600);
+/// Read at most this much of the end of one log at start.
+const MAX_INITIAL_BYTES: u64 = 48 * 1024 * 1024;
+
+pub fn sqz_home() -> PathBuf {
+    if let Some(dir) = std::env::var_os("SQZ_HOME") {
+        return PathBuf::from(dir);
+    }
+    // On Windows: %USERPROFILE%\.sqz (like ~/.cargo). Not %LOCALAPPDATA%, which
+    // packaged apps (such as the Claude desktop app) redirect to a private copy.
+    if cfg!(windows) {
+        if let Some(dir) = std::env::var_os("USERPROFILE") {
+            return PathBuf::from(dir).join(".sqz");
+        }
+    }
+    if let Some(dir) = std::env::var_os("XDG_DATA_HOME") {
+        return PathBuf::from(dir).join("sqz");
+    }
+    user_home().join(".local").join("share").join("sqz")
+}
+
+pub fn user_home() -> PathBuf {
+    PathBuf::from(std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).unwrap_or_default())
+}
+
+/// Follows one append-only file.
+struct Tail {
+    path: PathBuf,
+    offset: u64,
+    rest: Vec<u8>,
+}
+
+impl Tail {
+    fn new(path: PathBuf, offset: u64) -> Self {
+        Self { path, offset, rest: Vec::new() }
+    }
+
+    /// New complete lines since the last call.
+    fn lines(&mut self) -> Vec<String> {
+        let Ok(mut f) = File::open(&self.path) else { return Vec::new() };
+        let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+        if len < self.offset {
+            // Truncated or replaced: start over.
+            self.offset = 0;
+            self.rest.clear();
+        }
+        if len == self.offset {
+            return Vec::new();
+        }
+        let skip_partial_first = self.offset > 0 && self.rest.is_empty() && self.offset_is_mid_line(&mut f);
+        if f.seek(SeekFrom::Start(self.offset)).is_err() {
+            return Vec::new();
+        }
+        let mut buf = Vec::with_capacity((len - self.offset) as usize);
+        if f.take(len - self.offset).read_to_end(&mut buf).is_err() {
+            return Vec::new();
+        }
+        self.offset += buf.len() as u64;
+        let mut data = std::mem::take(&mut self.rest);
+        data.extend_from_slice(&buf);
+        let mut parts: Vec<&[u8]> = data.split(|b| *b == b'\n').collect();
+        let last = parts.pop().unwrap_or(&[]);
+        self.rest = last.to_vec();
+        let mut out: Vec<String> = parts.into_iter().map(|p| String::from_utf8_lossy(p).trim_end().to_string()).collect();
+        if skip_partial_first && !out.is_empty() {
+            out.remove(0);
+        }
+        out
+    }
+
+    fn offset_is_mid_line(&self, f: &mut File) -> bool {
+        let mut b = [0u8; 1];
+        f.seek(SeekFrom::Start(self.offset - 1)).is_ok() && f.read_exact(&mut b).is_ok() && b[0] != b'\n'
+    }
+}
+
+pub struct Feed {
+    stats: Tail,
+    projects_dir: PathBuf,
+    logs: HashMap<PathBuf, Tail>,
+    /// Logs left out at start because they were old; never read later either.
+    skipped: std::collections::HashSet<PathBuf>,
+    seen: HashMap<String, [u64; 4]>,
+    last_scan: Instant,
+    stage: u8,
+}
+
+impl Feed {
+    pub fn new() -> Self {
+        Self {
+            stats: Tail::new(sqz_home().join("stats.jsonl"), 0),
+            projects_dir: user_home().join(".claude").join("projects"),
+            logs: HashMap::new(),
+            skipped: Default::default(),
+            seen: HashMap::new(),
+            last_scan: Instant::now() - Duration::from_secs(60),
+            stage: 0,
+        }
+    }
+
+    /// Call 1: sqz history (fast, so the window fills at once).
+    /// Call 2: Claude usage history (can take a few seconds).
+    /// Later calls: what is new. None when nothing changed.
+    pub fn poll(&mut self) -> Option<Value> {
+        let stage = self.stage;
+        self.stage = (stage + 1).min(2);
+        let sqz: Vec<Value> = self.stats.lines().iter().filter_map(|l| serde_json::from_str(l).ok()).collect();
+        if stage == 0 {
+            return Some(json!({"type": "init", "now": now_ms(), "sqz": sqz, "claude": [], "claude_loaded": false}));
+        }
+        let first = stage == 1;
+
+        if first || self.last_scan.elapsed() > Duration::from_secs(3) {
+            self.scan_logs(first);
+            self.last_scan = Instant::now();
+        }
+        let mut claude = Vec::new();
+        for tail in self.logs.values_mut() {
+            for line in tail.lines() {
+                if let Some(u) = parse_usage(&line) {
+                    claude.push(u);
+                }
+            }
+        }
+        // One response is logged on several lines; keep only real changes.
+        let mut fresh: HashMap<String, Value> = HashMap::new();
+        for u in claude {
+            let id = u["i"].as_str().unwrap_or_default().to_string();
+            let v = [u["a"].as_u64().unwrap_or(0), u["o"].as_u64().unwrap_or(0), u["r"].as_u64().unwrap_or(0), u["w"].as_u64().unwrap_or(0)];
+            if self.seen.get(&id) != Some(&v) {
+                self.seen.insert(id.clone(), v);
+                fresh.insert(id, u);
+            }
+        }
+
+        if !first && sqz.is_empty() && fresh.is_empty() {
+            return None;
+        }
+        Some(json!({
+            "type": if first { "init" } else { "delta" },
+            "claude_loaded": true,
+            "now": now_ms(),
+            "sqz": sqz,
+            "claude": fresh.into_values().collect::<Vec<_>>(),
+        }))
+    }
+
+    fn scan_logs(&mut self, first: bool) {
+        let mut files = Vec::new();
+        walk(&self.projects_dir, &mut files, 0);
+        let cutoff = SystemTime::now() - HISTORY;
+        for path in files {
+            if self.logs.contains_key(&path) || self.skipped.contains(&path) {
+                continue;
+            }
+            let meta = match fs::metadata(&path) {
+                Ok(m) => m,
+                Err(_) => continue,
+            };
+            if first && meta.modified().map(|t| t < cutoff).unwrap_or(true) {
+                self.skipped.insert(path);
+                continue;
+            }
+            let start = if first { meta.len().saturating_sub(MAX_INITIAL_BYTES) } else { 0 };
+            self.logs.insert(path.clone(), Tail::new(path, start));
+        }
+    }
+}
+
+fn walk(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
+    if depth > 4 {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(dir) else { return };
+    for e in entries.flatten() {
+        let p = e.path();
+        match e.file_type() {
+            Ok(t) if t.is_dir() => walk(&p, out, depth + 1),
+            Ok(t) if t.is_file() && p.extension().is_some_and(|x| x == "jsonl") => out.push(p),
+            _ => {}
+        }
+    }
+}
+
+/// One model response's usage, in a compact form for the page.
+fn parse_usage(line: &str) -> Option<Value> {
+    if !line.contains("\"usage\"") || !line.contains("\"assistant\"") {
+        return None;
+    }
+    let v: Value = serde_json::from_str(line).ok()?;
+    if v.get("type")?.as_str()? != "assistant" {
+        return None;
+    }
+    let msg = v.get("message")?;
+    let model = msg.get("model").and_then(Value::as_str).unwrap_or("?");
+    if model.starts_with('<') {
+        return None; // synthetic messages
+    }
+    let u = msg.get("usage")?;
+    let n = |k: &str| u.get(k).and_then(Value::as_u64).unwrap_or(0);
+    let (a, o, r, w) = (n("input_tokens"), n("output_tokens"), n("cache_read_input_tokens"), n("cache_creation_input_tokens"));
+    if a + o + r + w == 0 {
+        return None;
+    }
+    let id = msg.get("id").and_then(Value::as_str).or_else(|| v.get("requestId").and_then(Value::as_str))?;
+    let t = v.get("timestamp").and_then(Value::as_str).and_then(parse_iso_ms).unwrap_or_else(now_ms);
+    Some(json!({
+        "i": id,
+        "t": t,
+        "m": model,
+        "p": v.get("cwd").and_then(Value::as_str).unwrap_or(""),
+        "s": v.get("isSidechain").and_then(Value::as_bool).unwrap_or(false),
+        "a": a, "o": o, "r": r, "w": w,
+    }))
+}
+
+/// "2026-12-21T02:28:18.986Z" -> milliseconds since the epoch.
+fn parse_iso_ms(s: &str) -> Option<u64> {
+    let b = s.as_bytes();
+    if b.len() < 19 {
+        return None;
+    }
+    let num = |r: std::ops::Range<usize>| s.get(r)?.parse::<i64>().ok();
+    let (y, mo, d) = (num(0..4)?, num(5..7)?, num(8..10)?);
+    let (h, mi, se) = (num(11..13)?, num(14..16)?, num(17..19)?);
+    let ms = if b.get(19) == Some(&b'.') {
+        let digits: String = s[20..].chars().take_while(|c| c.is_ascii_digit()).take(3).collect();
+        format!("{digits:0<3}").parse::<i64>().unwrap_or(0)
+    } else {
+        0
+    };
+    // Days from civil (Howard Hinnant).
+    let y2 = if mo <= 2 { y - 1 } else { y };
+    let era = y2.div_euclid(400);
+    let yoe = y2 - era * 400;
+    let mp = (mo + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146097 + doe - 719468;
+    let secs = days * 86400 + h * 3600 + mi * 60 + se;
+    u64::try_from(secs * 1000 + ms).ok()
+}
+
+pub fn now_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+/// Whether the sqz PostToolUse hook is in the user's Claude Code settings.
+pub fn hook_installed() -> bool {
+    fs::read_to_string(user_home().join(".claude").join("settings.json"))
+        .map(|s| s.contains("sqz") && s.contains("hook post"))
+        .unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn iso() {
+        assert_eq!(parse_iso_ms("1970-01-01T00:00:00.000Z"), Some(0));
+        assert_eq!(parse_iso_ms("2026-12-21T02:28:18.986Z"), Some(1_797_820_098_986));
+    }
+
+    #[test]
+    fn usage_line() {
+        let line = r#"{"type":"assistant","timestamp":"1970-01-01T00:00:01.000Z","cwd":"D:\\p","message":{"id":"msg_1","model":"claude-opus-5-5","usage":{"input_tokens":2,"cache_creation_input_tokens":10,"cache_read_input_tokens":100,"output_tokens":5}}}"#;
+        let u = parse_usage(line).unwrap();
+        assert_eq!(u["t"], 1000);
+        assert_eq!(u["r"], 100);
+        assert_eq!(u["p"], "D:\\p");
+        assert!(parse_usage(r#"{"type":"user","message":{"usage":{}}}"#).is_none());
+    }
+}

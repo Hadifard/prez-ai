@@ -1,0 +1,265 @@
+//! Claude Code hooks.
+//!
+//! `post` (default, PostToolUse on Bash/PowerShell): the command runs exactly as
+//! Claude wrote it; sqz only replaces the output Claude reads, through
+//! `updatedToolOutput`. Permission rules are never affected.
+//!
+//! `pre` (optional, PreToolUse on Bash): RTK-style command rewrite through
+//! `sqz run`, which also compresses failing commands (Claude Code reports a
+//! non-zero exit as a failure, whose output PostToolUse cannot replace).
+//! Claude Code checks permission rules against the rewritten command, so this
+//! mode is opt-in.
+//!
+//! Both hooks fail open: on any problem they print nothing and exit 0, and
+//! Claude gets the original.
+
+use crate::{rewrite, store};
+use serde_json::{json, Value};
+use sqz_core::{compress, estimate, Options};
+use std::io::Read;
+
+/// Outputs below this many tokens are left alone: little to gain, and an
+/// unchanged small output is always the safest.
+const MIN_TOKENS: usize = 250;
+
+pub fn post() {
+    let Some(input) = read_stdin_json() else { return };
+    if let Some(out) = post_response(&input, &self_invocation(&input)) {
+        println!("{out}");
+    }
+}
+
+pub fn pre() {
+    let Some(input) = read_stdin_json() else { return };
+    if let Some(out) = pre_response(&input, &self_invocation(&input)) {
+        println!("{out}");
+    }
+}
+
+pub fn post_response(input: &Value, sqz: &str) -> Option<Value> {
+    let tool = input.get("tool_name")?.as_str()?;
+    if tool != "Bash" && tool != "PowerShell" {
+        return None;
+    }
+    let command = input.pointer("/tool_input/command")?.as_str()?;
+    if skip_command(command) {
+        return None;
+    }
+    let response = input.get("tool_response")?.as_object()?;
+    if response.get("isImage").and_then(Value::as_bool) == Some(true) {
+        return None;
+    }
+    let stdout = response.get("stdout")?.as_str()?;
+    let stderr = response.get("stderr").and_then(Value::as_str).unwrap_or("");
+
+    let before = estimate(stdout) + estimate(stderr);
+    if before < MIN_TOKENS {
+        return None;
+    }
+
+    let max_tokens = budget();
+    let out = compress(stdout, &Options { max_tokens });
+    let err = compress(stderr, &Options { max_tokens: (max_tokens / 2).max(200) });
+    if out.text == stdout && err.text == stderr {
+        return None;
+    }
+
+    let mut new_stdout = out.text;
+    if out.lossy || err.lossy {
+        let full = if stderr.is_empty() { stdout.to_string() } else { format!("{stdout}\n--- stderr ---\n{stderr}") };
+        let id = store::save_blob(&full).ok()?;
+        new_stdout.push_str(&format!(
+            "\n[sqz: output shortened ~{before}→~{} tokens. Full output: {sqz} show {id}]\n",
+            out.tokens_out + err.tokens_out
+        ));
+    }
+    let after = estimate(&new_stdout) + estimate(&err.text);
+    if after >= before {
+        return None;
+    }
+    let project = input.get("cwd").and_then(Value::as_str).unwrap_or("");
+    let stages: Vec<_> = out.stages.iter().chain(&err.stages).cloned().collect();
+    store::record(&label(command), before, after, store::Extra { source: "hook", project, stages: &stages });
+
+    let mut updated = response.clone();
+    updated.insert("stdout".into(), Value::String(new_stdout));
+    updated.insert("stderr".into(), Value::String(err.text));
+    Some(json!({
+        "hookSpecificOutput": {
+            "hookEventName": "PostToolUse",
+            "updatedToolOutput": Value::Object(updated)
+        }
+    }))
+}
+
+pub fn pre_response(input: &Value, sqz: &str) -> Option<Value> {
+    if input.get("tool_name")?.as_str()? != "Bash" {
+        return None;
+    }
+    let tool_input = input.get("tool_input")?.as_object()?;
+    if tool_input.get("run_in_background").and_then(Value::as_bool) == Some(true) {
+        return None;
+    }
+    let command = tool_input.get("command")?.as_str()?;
+    if skip_command(command) {
+        return None;
+    }
+    let rewritten = rewrite::rewrite(command, sqz)?;
+    let mut updated = tool_input.clone();
+    updated.insert("command".into(), Value::String(rewritten));
+    Some(json!({
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecisionReason": "sqz: output will be compressed",
+            "updatedInput": Value::Object(updated)
+        }
+    }))
+}
+
+/// Commands whose output must reach Claude exactly: file contents, sqz itself,
+/// and anything the user or Claude marked raw.
+fn skip_command(command: &str) -> bool {
+    if std::env::var_os("SQZ_DISABLE").is_some() || command.contains("SQZ_RAW=1") {
+        return true;
+    }
+    let calls_sqz = command.split_whitespace().any(|w| {
+        let w = w.trim_matches(['\'', '"', '&', '(', ')']);
+        let base = w.rsplit(['/', '\\']).next().unwrap_or(w).to_ascii_lowercase();
+        base == "sqz" || base == "sqz.exe"
+    });
+    if calls_sqz {
+        return true;
+    }
+    // The program whose output we would see: the last stage of a pipeline or chain.
+    let last = command
+        .rsplit(['|', ';', '\n'])
+        .next()
+        .unwrap_or(command)
+        .rsplit("&&")
+        .next()
+        .unwrap_or(command);
+    let prog = last
+        .split_whitespace()
+        .find(|w| !w.contains('='))
+        .unwrap_or("")
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or("")
+        .trim_end_matches(".exe")
+        .to_ascii_lowercase();
+    matches!(
+        prog.as_str(),
+        "cat" | "head" | "tail" | "type" | "more" | "less" | "bat" | "nl" | "od" | "xxd" | "hexdump" | "base64"
+            | "echo" | "printf" | "get-content" | "gc" | "jq" | "yq" | "sed" | "awk" | "cut" | "sort" | "uniq" | "wc"
+            | "pwd" | "which" | "where" | "env" | "printenv" | "date" | "sha256sum" | "md5sum" | "certutil"
+            | "select-string" | "format-hex"
+    )
+}
+
+fn budget() -> usize {
+    std::env::var("SQZ_MAX_TOKENS").ok().and_then(|v| v.parse().ok()).unwrap_or(2500)
+}
+
+fn label(command: &str) -> String {
+    let words: Vec<&str> = command.split_whitespace().filter(|w| !w.contains('=')).take(2).collect();
+    match words.as_slice() {
+        [a, b] if !b.starts_with('-') && !b.contains(['/', '\\', '"', '\'']) => format!("{a} {b}"),
+        [a, ..] => a.to_string(),
+        [] => "?".into(),
+    }
+}
+
+/// How Claude should call this binary in the shell its tool uses.
+fn self_invocation(input: &Value) -> String {
+    let exe = std::env::current_exe().map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_else(|_| "sqz".into());
+    let quoted = format!("'{}'", exe.replace('\'', "'\\''"));
+    if input.get("tool_name").and_then(Value::as_str) == Some("PowerShell") {
+        format!("& {quoted}")
+    } else {
+        quoted
+    }
+}
+
+fn read_stdin_json() -> Option<Value> {
+    let mut s = String::new();
+    std::io::stdin().read_to_string(&mut s).ok()?;
+    serde_json::from_str(&s).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bash_post(command: &str, stdout: &str) -> Value {
+        json!({
+            "hook_event_name": "PostToolUse",
+            "tool_name": "Bash",
+            "tool_input": {"command": command, "description": "d"},
+            "tool_response": {"stdout": stdout, "stderr": "", "interrupted": false, "isImage": false}
+        })
+    }
+
+    fn noisy() -> String {
+        let mut s = String::new();
+        for i in 0..400 {
+            s.push_str(&format!("\x1b[32m   Compiling\x1b[0m dep{i} v0.{i}.0\n"));
+        }
+        s.push_str("error[E0308]: mismatched types\n  --> src/main.rs:4:5\n");
+        s
+    }
+
+    #[test]
+    fn post_replaces_noisy_output_and_keeps_shape() {
+        std::env::set_var("SQZ_HOME", std::env::temp_dir().join("sqz-test-home"));
+        let out = post_response(&bash_post("cargo build", &noisy()), "'sqz'").expect("should compress");
+        let u = &out["hookSpecificOutput"]["updatedToolOutput"];
+        assert_eq!(out["hookSpecificOutput"]["hookEventName"], "PostToolUse");
+        assert_eq!(u["interrupted"], false);
+        assert_eq!(u["isImage"], false);
+        let text = u["stdout"].as_str().unwrap();
+        assert!(text.contains("error[E0308]"));
+        assert!(text.contains("'sqz' show "));
+        assert!(text.len() < noisy().len() / 4);
+    }
+
+    #[test]
+    fn post_leaves_small_and_exact_outputs_alone() {
+        assert!(post_response(&bash_post("git status", "On branch main\nnothing to commit"), "'sqz'").is_none());
+        assert!(post_response(&bash_post("cat big.log", &noisy()), "'sqz'").is_none());
+        assert!(post_response(&bash_post("cargo build | head -50", &noisy()), "'sqz'").is_none());
+        assert!(post_response(&bash_post("'/x/sqz' show abc", &noisy()), "'sqz'").is_none());
+        assert!(post_response(&bash_post("SQZ_RAW=1 cargo build", &noisy()), "'sqz'").is_none());
+    }
+
+    #[test]
+    fn post_ignores_other_tools_and_error_strings() {
+        let mut v = bash_post("cargo build", &noisy());
+        v["tool_name"] = json!("Read");
+        assert!(post_response(&v, "'sqz'").is_none());
+        let mut v = bash_post("cargo build", &noisy());
+        v["tool_response"] = json!("Exit code 1\nboom");
+        assert!(post_response(&v, "'sqz'").is_none());
+    }
+
+    #[test]
+    fn pre_rewrites_and_keeps_other_fields() {
+        let input = json!({
+            "tool_name": "Bash",
+            "tool_input": {"command": "cargo test", "description": "run tests", "timeout": 120000}
+        });
+        let out = pre_response(&input, "'sqz'").unwrap();
+        let u = &out["hookSpecificOutput"]["updatedInput"];
+        assert_eq!(u["command"], "'sqz' run -- cargo test");
+        assert_eq!(u["description"], "run tests");
+        assert_eq!(u["timeout"], 120000);
+        assert!(out["hookSpecificOutput"].get("permissionDecision").is_none());
+    }
+
+    #[test]
+    fn pre_skips_background_and_unknown() {
+        let bg = json!({"tool_name": "Bash", "tool_input": {"command": "cargo test", "run_in_background": true}});
+        assert!(pre_response(&bg, "'sqz'").is_none());
+        let other = json!({"tool_name": "Bash", "tool_input": {"command": "echo hi"}});
+        assert!(pre_response(&other, "'sqz'").is_none());
+    }
+}

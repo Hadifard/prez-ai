@@ -1,0 +1,782 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sqz Studio</title>
+<style>
+:root{
+  --bg:#090b13; --bg2:#0d1020; --card:rgba(255,255,255,.035); --line:rgba(255,255,255,.08);
+  --text:#e9ecf8; --muted:#8a90ad; --dim:#5c6280;
+  --raw:#ff5c8a; --sqz:#a06bff; --sent:#5b8cff; --saved:#2ff0a0; --out:#ffb547; --cr:#38c6d9; --cw:#b98cff;
+  --r:18px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:Vazirmatn,"Segoe UI",Tahoma,sans-serif;font-size:14px;overflow:hidden}
+body{background:
+  radial-gradient(1200px 600px at 85% -10%,rgba(160,107,255,.16),transparent 60%),
+  radial-gradient(900px 500px at 0% 110%,rgba(47,240,160,.10),transparent 60%),var(--bg)}
+.ltr{direction:ltr;unicode-bidi:isolate}
+::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:rgba(255,255,255,.08);border-radius:10px}
+
+header{height:64px;display:flex;align-items:center;gap:18px;padding:0 26px;border-bottom:1px solid var(--line);background:rgba(9,11,19,.6);backdrop-filter:blur(12px)}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#7c4dff,#00d2b4);display:grid;place-items:center;box-shadow:0 0 24px rgba(124,77,255,.45)}
+.logo i{display:block;height:4px;border-radius:3px;background:#fff;margin:2px auto}
+.brand h1{font-size:18px;font-weight:700;letter-spacing:.3px}
+.brand h1 b{background:linear-gradient(90deg,#c8a8ff,#5ff5c0);-webkit-background-clip:text;color:transparent}
+.brand small{display:block;color:var(--muted);font-size:11.5px;font-weight:400}
+.spacer{flex:1}
+.pill{display:flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:12.5px;color:var(--muted);white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--dim)}
+.dot.on{background:var(--saved);box-shadow:0 0 0 0 rgba(47,240,160,.6);animation:ping 1.8s infinite}
+.dot.off{background:var(--raw)}
+@keyframes ping{0%{box-shadow:0 0 0 0 rgba(47,240,160,.55)}80%,100%{box-shadow:0 0 0 9px rgba(47,240,160,0)}}
+.btn{border:0;border-radius:999px;padding:6px 14px;font:inherit;font-size:12.5px;cursor:pointer;color:#0b0d16;background:linear-gradient(90deg,#b28bff,#3ff0b0);font-weight:700}
+.btn:disabled{opacity:.5;cursor:default}
+.tabs{display:flex;gap:4px;padding:4px;border-radius:999px;background:var(--card);border:1px solid var(--line)}
+.tabs button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:12.5px;padding:6px 13px;border-radius:999px;cursor:pointer;transition:.2s}
+.tabs button.on{background:rgba(160,107,255,.22);color:#fff}
+
+main{height:calc(100% - 64px);overflow-y:auto;overflow-anchor:none;padding:20px 26px 30px;display:flex;flex-direction:column;gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);position:relative;overflow:hidden}
+.card h3{font-size:13.5px;font-weight:600;color:#cfd3ea;display:flex;align-items:center;gap:8px}
+.card h3 .hint{color:var(--dim);font-weight:400;font-size:12px}
+.head{display:flex;align-items:center;justify-content:space-between;padding:16px 18px 6px;gap:10px}
+
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+.kpi{padding:18px 20px;min-height:132px;display:flex;flex-direction:column;justify-content:space-between}
+.kpi .label{color:var(--muted);font-size:12.5px;display:flex;align-items:center;gap:8px}
+.kpi .label .sw{width:9px;height:9px;border-radius:3px}
+.kpi .value{font-size:34px;font-weight:800;letter-spacing:-.5px;line-height:1.15;margin-top:6px}
+.kpi .sub{color:var(--muted);font-size:12px;margin-top:4px}
+.kpi .sub b{color:var(--text);font-weight:600}
+.kpi.glow::after{content:"";position:absolute;inset:-1px;border-radius:var(--r);pointer-events:none;box-shadow:inset 0 0 0 1px rgba(47,240,160,.0);transition:box-shadow .6s}
+.kpi.flash::after{box-shadow:inset 0 0 0 1px rgba(47,240,160,.7),0 0 40px rgba(47,240,160,.25)}
+.kpi canvas{position:absolute;left:14px;bottom:12px}
+.green{color:var(--saved)} .blue{color:var(--sent)} .violet{color:#c9a9ff}
+
+.flowrow{display:grid;grid-template-columns:1fr 380px;gap:18px;height:420px}
+#flowwrap{height:100%}
+#flow{position:absolute;inset:0;width:100%;height:100%}
+.flowtitle{position:absolute;top:16px;right:18px;z-index:2}
+.flowtitle p{color:var(--dim);font-size:12px;margin-top:3px}
+.live{position:absolute;top:16px;left:18px;z-index:2;display:flex;gap:8px;align-items:center;font-size:12px;color:var(--muted)}
+.live .dot{background:#ff4d6d;animation:blink 1.2s infinite}
+@keyframes blink{50%{opacity:.25}}
+
+.feed{display:flex;flex-direction:column;height:100%}
+.feed .list{flex:1;overflow-y:auto;padding:4px 10px 10px}
+.item{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center;padding:10px 8px;border-radius:12px;border-bottom:1px solid rgba(255,255,255,.04)}
+.item.new{animation:slidein .7s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes slidein{from{transform:translateX(-30px);opacity:0;background:rgba(47,240,160,.18)}to{transform:none;opacity:1;background:transparent}}
+.ic{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-size:15px;font-weight:800}
+.ic.s{background:rgba(47,240,160,.12);color:var(--saved)}
+.ic.c{background:rgba(160,107,255,.14);color:#c9a9ff}
+.item .t{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .m{font-size:11.5px;color:var(--muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .r{text-align:left;font-size:12px;color:var(--muted)}
+.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:700;background:rgba(47,240,160,.14);color:var(--saved);margin-top:3px}
+.badge.v{background:rgba(160,107,255,.14);color:#c9a9ff}
+.mini{height:3px;border-radius:3px;background:rgba(47,240,160,.25);margin-top:5px;overflow:hidden;width:90px}
+.mini i{display:block;height:100%;background:var(--sent)}
+.empty{color:var(--dim);font-size:12.5px;text-align:center;padding:40px 16px;line-height:1.9}
+
+.two{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.chart{height:300px;display:flex;flex-direction:column}
+.chart .cv{flex:1;position:relative}
+.chart canvas{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.legend span{display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none;transition:opacity .2s}
+.legend span.off{opacity:.35}
+.legend i{width:10px;height:10px;border-radius:3px;display:block}
+
+.three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:18px}
+.share{min-height:330px;display:flex;flex-direction:column}
+.donutbox{display:flex;align-items:center;gap:16px;padding:8px 18px 18px;flex:1}
+.donutbox canvas{width:170px;height:170px;flex:none}
+.rows{flex:1;display:flex;flex-direction:column;gap:8px;min-width:0}
+.row{display:grid;grid-template-columns:10px 1fr auto;gap:8px;align-items:center;font-size:12.5px}
+.row i{width:10px;height:10px;border-radius:3px}
+.row .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .v{color:var(--muted);font-size:12px}
+.bars{padding:10px 18px 18px;display:flex;flex-direction:column;gap:13px;flex:1;justify-content:center}
+.bar .top{display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px}
+.bar .top span:last-child{color:var(--muted)}
+.track{height:10px;border-radius:6px;background:rgba(255,255,255,.05);overflow:hidden}
+.track i{display:block;height:100%;border-radius:6px;width:0;transition:width 1s cubic-bezier(.2,.8,.2,1)}
+.models{padding:0 18px 16px;display:flex;flex-direction:column;gap:6px}
+.models .row{grid-template-columns:1fr auto}
+
+#tip{position:fixed;pointer-events:none;z-index:50;background:rgba(14,16,30,.95);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:12px;line-height:1.8;opacity:0;transition:opacity .15s;box-shadow:0 10px 30px rgba(0,0,0,.4);min-width:170px}
+#tip b{font-weight:700}
+#toast{position:fixed;bottom:22px;left:50%;transform:translate(-50%,30px);opacity:0;transition:.35s;background:#141830;border:1px solid var(--line);padding:10px 18px;border-radius:12px;font-size:13px;z-index:60}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo"><div><i style="width:20px"></i><i style="width:14px"></i><i style="width:8px"></i></div></div>
+    <div><h1><b>sqz</b> Studio</h1><small>نمایش زنده‌ی مصرف و صرفه‌جویی توکن</small></div>
+  </div>
+  <div class="spacer"></div>
+  <div class="pill" id="hookpill"><span class="dot" id="hookdot"></span><span id="hooktext">در حال بررسی…</span><button class="btn" id="hookbtn" style="display:none">فعال‌سازی</button></div>
+  <div class="pill"><span>باز از</span><b class="ltr" id="uptime">00:00</b></div>
+  <div class="tabs" id="range">
+    <button data-r="900000">۱۵ دقیقه</button>
+    <button data-r="3600000">۱ ساعت</button>
+    <button data-r="86400000" class="on">۲۴ ساعت</button>
+    <button data-r="604800000">۷ روز</button>
+  </div>
+</header>
+
+<main>
+  <section class="kpis">
+    <div class="card kpi glow" id="k1">
+      <div class="label"><span class="sw" style="background:var(--saved)"></span>توکن صرفه‌جویی‌شده (کل)</div>
+      <div class="value green" id="v-saved">۰</div>
+      <div class="sub">از وقتی پنجره باز شد: <b id="v-saved-open">۰</b> · در بازه: <b id="v-saved-range">۰</b></div>
+    </div>
+    <div class="card kpi" id="k2">
+      <div class="label"><span class="sw" style="background:var(--sqz)"></span>نرخ فشرده‌سازی (در بازه)</div>
+      <div class="value violet" id="v-rate" style="padding-left:96px">—</div>
+      <div class="sub"><b id="v-before">۰</b> توکن خام ← <b id="v-after">۰</b> توکن</div>
+      <canvas id="gauge" width="84" height="84" style="top:24px;bottom:auto;width:84px;height:84px"></canvas>
+    </div>
+    <div class="card kpi" id="k3">
+      <div class="label"><span class="sw" style="background:var(--sent)"></span>مصرف واقعی Claude (در بازه)</div>
+      <div class="value blue" id="v-usage">۰</div>
+      <div class="sub">از وقتی پنجره باز شد: <b id="v-usage-open">۰</b> · <b id="v-turns">۰</b> پاسخ</div>
+      <canvas id="spark" width="96" height="28" style="width:96px;height:28px;top:16px;bottom:auto;opacity:.85"></canvas>
+    </div>
+    <div class="card kpi" id="k4">
+      <div class="label"><span class="sw" style="background:var(--raw)"></span>بدون sqz، ورودی تازه‌ی Claude</div>
+      <div class="value" id="v-without" style="color:#ff8fb0">—</div>
+      <div class="sub" id="v-without-sub">بیشتر می‌شد (ورودی تازه = input + cache write)</div>
+    </div>
+  </section>
+
+  <section class="flowrow">
+    <div class="card" id="flowwrap">
+      <div class="flowtitle"><h3>جریان زنده‌ی توکن</h3><p>هر ذره بخشی از خروجی یک دستور است؛ سبزها هرگز به Claude نمی‌رسند.</p></div>
+      <div class="live"><span class="dot"></span>زنده</div>
+      <canvas id="flow"></canvas>
+    </div>
+    <div class="card feed">
+      <div class="head"><h3>رویدادها</h3>
+        <div class="tabs" id="feedtabs"><button data-f="all" class="on">همه</button><button data-f="s">sqz</button><button data-f="c">Claude</button></div>
+      </div>
+      <div class="list" id="feed"><div class="empty">در انتظار داده…</div></div>
+    </div>
+  </section>
+
+  <section class="two">
+    <div class="card chart">
+      <div class="head"><h3>صرفه‌جویی در طول زمان <span class="hint">ستون: هر بازه · خط: تجمعی</span></h3>
+        <div class="legend"><span><i style="background:var(--sent)"></i>رسید به Claude</span><span><i style="background:var(--saved)"></i>صرفه‌جویی</span><span><i style="background:#fff;height:2px"></i>صرفه‌جویی تجمعی</span></div>
+      </div>
+      <div class="cv"><canvas id="timeline"></canvas></div>
+    </div>
+    <div class="card chart">
+      <div class="head"><h3>مصرف واقعی Claude <span class="hint">از لاگ‌های Claude Code</span></h3>
+        <div class="legend" id="ulegend"></div>
+      </div>
+      <div class="cv"><canvas id="usage"></canvas></div>
+    </div>
+  </section>
+
+  <section class="three">
+    <div class="card share">
+      <div class="head"><h3>سهم هر دستور از صرفه‌جویی</h3></div>
+      <div class="donutbox"><canvas id="d-cmd" width="340" height="340"></canvas><div class="rows" id="r-cmd"></div></div>
+    </div>
+    <div class="card share">
+      <div class="head"><h3>سهم هر مرحله‌ی فشرده‌سازی</h3></div>
+      <div class="bars" id="stages"></div>
+    </div>
+    <div class="card share">
+      <div class="head"><h3>ترکیب مصرف Claude</h3></div>
+      <div class="donutbox"><canvas id="d-use" width="340" height="340"></canvas><div class="rows" id="r-use"></div></div>
+      <div class="models" id="models"></div>
+    </div>
+  </section>
+</main>
+<div id="tip"></div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+window.addEventListener('error', e => { try { window.ipc.postMessage('jserr:' + e.message + ' @' + e.lineno + ':' + e.colno); } catch (_) {} });
+// ---------- helpers ----------
+const $ = s => document.querySelector(s);
+const NF = new Intl.NumberFormat('fa-IR');
+const NC = new Intl.NumberFormat('fa-IR', {notation: 'compact', maximumFractionDigits: 1});
+const fmt = n => NF.format(Math.round(n));
+const cmp = n => n >= 10000 ? NC.format(n) : NF.format(Math.round(n));
+const pct = v => NF.format(Math.round(v * 1000) / 10) + '٪';
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const base = p => (p || '').split(/[\\/]/).filter(Boolean).pop() || '';
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const C = {raw: css('--raw'), sqz: css('--sqz'), sent: css('--sent'), saved: css('--saved'), out: css('--out'), cr: css('--cr'), cw: css('--cw')};
+const PALETTE = ['#2ff0a0', '#5b8cff', '#a06bff', '#ffb547', '#ff5c8a', '#38c6d9', '#e6e86a', '#7f86a8'];
+const STAGE_NAMES = {ansi: 'رنگ‌ها و نوار پیشرفت', whitespace: 'فاصله و خط خالی', stack: 'تاکردن stack trace', dedupe: 'خطوط تکراری', similar: 'خطوط مشابه', budget: 'برش هوشمند (بودجه)', unknown: 'بدون جزئیات (رکوردهای قدیمی)'};
+const STAGE_COLORS = {ansi: '#ff5c8a', whitespace: '#7f86a8', stack: '#ffb547', dedupe: '#38c6d9', similar: '#a06bff', budget: '#2ff0a0', unknown: '#4a4f6a'};
+const USE = [
+  {k: 'a', name: 'ورودی تازه', color: C.sent},
+  {k: 'w', name: 'نوشتن cache', color: C.cw},
+  {k: 'r', name: 'خواندن cache', color: C.cr},
+  {k: 'o', name: 'خروجی', color: C.out},
+];
+const ago = t => {
+  const s = Math.max(0, (Date.now() - t) / 1000);
+  if (s < 5) return 'همین الان';
+  if (s < 60) return NF.format(Math.floor(s)) + ' ثانیه پیش';
+  if (s < 3600) return NF.format(Math.floor(s / 60)) + ' دقیقه پیش';
+  if (s < 86400) return NF.format(Math.floor(s / 3600)) + ' ساعت پیش';
+  return NF.format(Math.floor(s / 86400)) + ' روز پیش';
+};
+const send = m => { try { window.ipc.postMessage(m); } catch (e) {} };
+
+function fitCanvas(cv) {
+  const dpr = window.devicePixelRatio || 1, r = cv.getBoundingClientRect();
+  const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return {ctx, w: r.width, h: r.height};
+}
+
+// ---------- state ----------
+const S = {
+  opened: Date.now(), sqz: [], usage: new Map(), hook: null,
+  range: 86400000, feedFilter: 'all', feed: [], A: null, dirty: true,
+  hiddenUse: new Set(), loaded: false,
+};
+
+const report = (where, e) => { try { window.ipc.postMessage('jserr:' + where + ': ' + (e && e.stack || e)); } catch (_) {} };
+window.sqz = {
+  ingest(b) { try { this._ingest(b); } catch (e) { report('ingest', e); } },
+  _ingest(b) {
+    const live = b.type === 'delta';
+    for (const r of b.sqz || []) {
+      const e = {kind: 's', t: r.ts_ms || r.ts * 1000, cmd: r.cmd || '?', before: r.before || 0, after: r.after || 0,
+        source: r.source || '', project: r.project || '', stages: r.stages || {}};
+      S.sqz.push(e);
+      if (live) { flow.burst(e); addFeed(e, true); flashKpi(); }
+    }
+    for (const u of b.claude || []) {
+      const prev = S.usage.get(u.i);
+      S.usage.set(u.i, u);
+      if (live && !prev && Date.now() - u.t < 10 * 60e3) { addFeed({kind: 'c', ...u}, true); flow.claudePulse(u); }
+    }
+    if (b.claude_loaded) S.claudeLoaded = true;
+    if (!live) {
+      S.sqz.sort((a, b) => a.t - b.t);
+      S.feed = [];
+      const hist = S.sqz.slice(-40).concat([...S.usage.values()].sort((a, b) => b.t - a.t).slice(0, 40).map(u => ({kind: 'c', ...u})));
+      hist.sort((a, b) => a.t - b.t).forEach(e => addFeed(e, false));
+      S.loaded = true;
+      renderFeed();
+    }
+    S.dirty = true;
+  },
+  hook(on) {
+    S.hook = on;
+    $('#hookdot').className = 'dot ' + (on ? 'on' : 'off');
+    $('#hooktext').textContent = on ? 'فعال · خروجی دستورها فشرده می‌شود' : 'hook در Claude Code نصب نیست';
+    $('#hookbtn').style.display = on ? 'none' : '';
+  },
+  hookResult(ok) {
+    toast(ok ? 'hook نصب شد. Claude Code را یک بار ری‌استارت کنید.' : 'نصب hook انجام نشد. sqz.exe پیدا نشد.');
+    $('#hookbtn').disabled = false;
+  },
+};
+
+$('#hookbtn').onclick = () => { $('#hookbtn').disabled = true; send('install-hook'); };
+$('#range').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  S.range = +b.dataset.r; [...$('#range').children].forEach(x => x.classList.toggle('on', x === b)); S.dirty = true;
+};
+$('#feedtabs').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  S.feedFilter = b.dataset.f; [...$('#feedtabs').children].forEach(x => x.classList.toggle('on', x === b)); renderFeed();
+};
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 4200); }
+function flashKpi() { const k = $('#k1'); k.classList.add('flash'); setTimeout(() => k.classList.remove('flash'), 900); }
+
+// ---------- aggregation ----------
+function aggregate() {
+  const now = Date.now(), from = now - S.range, N = 48, step = S.range / N;
+  const A = {
+    allSaved: 0, openSaved: 0, rb: 0, ra: 0, nEvents: 0,
+    ua: 0, uo: 0, ur: 0, uw: 0, openUse: 0, turns: 0,
+    cmds: new Map(), stages: new Map(), models: new Map(),
+    N, step, from,
+    bSent: new Float64Array(N), bSaved: new Float64Array(N),
+    bu: {a: new Float64Array(N), o: new Float64Array(N), r: new Float64Array(N), w: new Float64Array(N)},
+    spark: new Float64Array(24),
+  };
+  for (const e of S.sqz) {
+    const saved = Math.max(0, e.before - e.after);
+    A.allSaved += saved;
+    if (e.t >= S.opened) A.openSaved += saved;
+    if (e.t < from) continue;
+    A.rb += e.before; A.ra += e.after; A.nEvents++;
+    A.cmds.set(e.cmd, (A.cmds.get(e.cmd) || 0) + saved);
+    let staged = 0;
+    for (const [k, v] of Object.entries(e.stages)) { A.stages.set(k, (A.stages.get(k) || 0) + v); staged += v; }
+    if (saved > staged) A.stages.set('unknown', (A.stages.get('unknown') || 0) + saved - staged);
+    const i = Math.min(N - 1, Math.floor((e.t - from) / step));
+    A.bSent[i] += e.after; A.bSaved[i] += saved;
+  }
+  for (const u of S.usage.values()) {
+    const tot = u.a + u.o + u.r + u.w;
+    if (u.t >= S.opened) A.openUse += tot;
+    if (u.t < from) continue;
+    A.ua += u.a; A.uo += u.o; A.ur += u.r; A.uw += u.w; A.turns++;
+    const m = shortModel(u.m); A.models.set(m, (A.models.get(m) || 0) + tot);
+    const i = Math.min(N - 1, Math.floor((u.t - from) / step));
+    for (const k of ['a', 'o', 'r', 'w']) A.bu[k][i] += u[k];
+    const j = Math.min(23, Math.floor((u.t - from) / (S.range / 24))); A.spark[j] += tot;
+  }
+  A.rangeSaved = A.rb - A.ra;
+  A.rangeUse = A.ua + A.uo + A.ur + A.uw;
+  return A;
+}
+const shortModel = m => (m || '?').replace(/^claude-/, '').replace(/-\d{8}$/, '');
+
+// ---------- KPIs (animated numbers) ----------
+const shown = {};
+function tween(id, target, f = fmt) {
+  const el = document.getElementById(id); if (!el) return;
+  const cur = shown[id] ?? 0;
+  const next = Math.abs(target - cur) < 1 ? target : lerp(cur, target, 0.12);
+  shown[id] = next;
+  const txt = f(next); if (el.textContent !== txt) el.textContent = txt;
+}
+function drawKpis(A) {
+  tween('v-saved', A.allSaved);
+  tween('v-saved-open', A.openSaved, cmp);
+  tween('v-saved-range', A.rangeSaved, cmp);
+  tween('v-usage', A.rangeUse, cmp);
+  tween('v-usage-open', A.openUse, cmp);
+  tween('v-turns', A.turns);
+  tween('v-before', A.rb, cmp);
+  tween('v-after', A.ra, cmp);
+  const rate = A.rb > 0 ? A.rangeSaved / A.rb : null;
+  $('#v-rate').textContent = rate === null ? '—' : pct(rate);
+  shown.gauge = lerp(shown.gauge ?? 0, rate ?? 0, 0.08);
+  drawGauge(shown.gauge);
+  const fresh = A.ua + A.uw;
+  if (fresh > 0 && A.rangeSaved > 0) {
+    $('#v-without').textContent = '+' + pct(A.rangeSaved / fresh);
+    $('#v-without-sub').innerHTML = `<b>${cmp(A.rangeSaved)}</b> توکن بیشتر از <b>${cmp(fresh)}</b> ورودی تازه`;
+  } else {
+    $('#v-without').textContent = '—';
+    $('#v-without-sub').textContent = 'بعد از اولین فشرده‌سازی در این بازه محاسبه می‌شود';
+  }
+}
+function drawGauge(v) {
+  const cv = $('#gauge'), {ctx, w, h} = fitCanvas(cv), cx = w / 2, cy = h / 2, r = w / 2 - 7;
+  ctx.clearRect(0, 0, w, h);
+  ctx.lineCap = 'round'; ctx.lineWidth = 8;
+  ctx.strokeStyle = 'rgba(255,255,255,.07)'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+  const g = ctx.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#b28bff'); g.addColorStop(1, '#2ff0a0');
+  ctx.strokeStyle = g; ctx.beginPath(); ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * clamp(v, 0, 1)); ctx.stroke();
+}
+function drawSpark(A) {
+  const cv = $('#spark'), {ctx, w, h} = fitCanvas(cv); ctx.clearRect(0, 0, w, h);
+  const max = Math.max(...A.spark, 1), n = A.spark.length;
+  const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(91,140,255,.45)'); g.addColorStop(1, 'rgba(91,140,255,0)');
+  ctx.beginPath(); ctx.moveTo(0, h);
+  A.spark.forEach((v, i) => ctx.lineTo(i / (n - 1) * w, h - 3 - v / max * (h - 6)));
+  ctx.lineTo(w, h); ctx.fillStyle = g; ctx.fill();
+  ctx.beginPath(); A.spark.forEach((v, i) => ctx[i ? 'lineTo' : 'moveTo'](i / (n - 1) * w, h - 3 - v / max * (h - 6)));
+  ctx.strokeStyle = C.sent; ctx.lineWidth = 1.6; ctx.stroke();
+}
+
+// ---------- live flow ----------
+const flow = {
+  P: [], labels: [], ripples: [], t: 0, level: 0, pulseSent: 0, pulseSaved: 0, pulseClaude: 0,
+  layout(w, h) {
+    const y = h * 0.56;
+    return {
+      src: {x: w * 0.13, y},
+      sqz: {x: w * 0.47, y},
+      sent: {x: w * 0.83, y: h * 0.30},
+      saved: {x: w * 0.83, y: h * 0.74},
+    };
+  },
+  burst(e) {
+    const ratio = e.before > 0 ? Math.max(0, e.before - e.after) / e.before : 0;
+    const n = clamp(Math.round(8 + Math.log2(e.before + 1) * 4), 10, 110);
+    for (let i = 0; i < n; i++) this.spawn(Math.random() < ratio, i * 0.012 + Math.random() * 0.25, true);
+    this.labels.push({cmd: e.cmd, ratio, saved: e.before - e.after, life: 0});
+    this.ripples.push({life: 0});
+  },
+  claudePulse() { this.pulseClaude = 1; },
+  spawn(toSaved, delay = 0, big = false) {
+    this.P.push({seg: 0, t: -delay, sp: 0.28 + Math.random() * 0.22, off: (Math.random() - 0.5) * 2, toSaved,
+      size: (big ? 1.6 : 1.1) + Math.random() * 1.8, tw: Math.random() * 6});
+  },
+};
+function bez(a, b, t) {
+  const mx = (a.x + b.x) / 2, u = 1 - t;
+  const x = u * u * u * a.x + 3 * u * u * t * mx + 3 * u * t * t * mx + t * t * t * b.x;
+  const y = u * u * u * a.y + 3 * u * u * t * a.y + 3 * u * t * t * b.y + t * t * t * b.y;
+  return {x, y};
+}
+function ribbon(ctx, a, b, width, c1, c2) {
+  const mx = (a.x + b.x) / 2, g = ctx.createLinearGradient(a.x, 0, b.x, 0);
+  g.addColorStop(0, c1); g.addColorStop(1, c2);
+  ctx.lineCap = 'round';
+  for (const [lw, al] of [[width, 0.13], [width * 0.45, 0.16], [2, 0.5]]) {
+    ctx.globalAlpha = al; ctx.strokeStyle = g; ctx.lineWidth = Math.max(1.5, lw);
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.bezierCurveTo(mx, a.y, mx, b.y, b.x, b.y); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+function mix(c1, c2, t) {
+  const p = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+  const a = p(c1), b = p(c2);
+  return `rgb(${a.map((v, i) => Math.round(lerp(v, b[i], t))).join(',')})`;
+}
+function drawFlow(dt, A) {
+  const cv = $('#flow'), {ctx, w, h} = fitCanvas(cv), L = flow.layout(w, h);
+  flow.t += dt;
+  ctx.clearRect(0, 0, w, h);
+
+  // faint grid
+  ctx.strokeStyle = 'rgba(255,255,255,.025)'; ctx.lineWidth = 1;
+  for (let x = 0; x < w; x += 32) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+  for (let y = 0; y < h; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+
+  const rate = A && A.rb > 0 ? A.rangeSaved / A.rb : (S.sqz.length ? 0.5 : 0.5);
+  flow.level = lerp(flow.level, A && A.rb > 0 ? rate : 0, 0.03);
+  const W = 70;
+  ribbon(ctx, L.src, L.sqz, W, C.raw, C.sqz);
+  ribbon(ctx, L.sqz, L.sent, Math.max(4, W * (1 - rate)), C.sqz, C.sent);
+  ribbon(ctx, L.sqz, L.saved, Math.max(4, W * rate), C.sqz, C.saved);
+
+  // ambient particles: stronger when recent activity
+  const recent = S.sqz.filter(e => Date.now() - e.t < 120e3).length;
+  const lambda = S.sqz.length ? 2.2 + recent * 1.5 : 1.2;
+  if (Math.random() < lambda * dt) flow.spawn(Math.random() < rate);
+
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = flow.P.length - 1; i >= 0; i--) {
+    const p = flow.P[i];
+    p.t += dt * p.sp;
+    if (p.t < 0) continue;
+    if (p.t >= 1) {
+      if (p.seg === 0) { p.seg = 1; p.t = 0; }
+      else { flow.P.splice(i, 1); if (p.toSaved) flow.pulseSaved = Math.min(1, flow.pulseSaved + 0.15); else flow.pulseSent = Math.min(1, flow.pulseSent + 0.15); continue; }
+    }
+    const a = p.seg === 0 ? L.src : L.sqz, b = p.seg === 0 ? L.sqz : (p.toSaved ? L.saved : L.sent);
+    const q = bez(a, b, p.t);
+    const spread = (p.seg === 0 ? W * 0.42 : (p.toSaved ? W * rate : W * (1 - rate)) * 0.42 + 2) * Math.sin(Math.PI * clamp(p.t, 0, 1)) ** 0.6;
+    const y = q.y + p.off * spread;
+    const col = p.seg === 0 ? mix(C.raw, C.sqz, p.t) : mix(C.sqz, p.toSaved ? C.saved : C.sent, Math.min(1, p.t * 1.6));
+    const tw = 0.75 + 0.25 * Math.sin(flow.t * 6 + p.tw);
+    ctx.fillStyle = col; ctx.globalAlpha = 0.16 * tw;
+    ctx.beginPath(); ctx.arc(q.x, y, p.size * 3.2, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 0.95 * tw;
+    ctx.beginPath(); ctx.arc(q.x, y, p.size, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+
+  drawNodes(ctx, L, A, rate, dt);
+
+  // floating labels
+  ctx.textAlign = 'center'; ctx.direction = 'rtl';
+  for (let i = flow.labels.length - 1; i >= 0; i--) {
+    const l = flow.labels[i]; l.life += dt;
+    if (l.life > 4.2) { flow.labels.splice(i, 1); continue; }
+    const a = l.life < 0.4 ? l.life / 0.4 : l.life > 3.2 ? 1 - (l.life - 3.2) : 1;
+    const y = L.sqz.y - 70 - l.life * 18 - i * 4;
+    ctx.globalAlpha = a;
+    ctx.font = '700 15px Vazirmatn, Segoe UI, Tahoma';
+    ctx.fillStyle = '#fff'; ctx.fillText(`${l.cmd}`, L.sqz.x, y);
+    ctx.font = '700 13px Vazirmatn, Segoe UI, Tahoma'; ctx.fillStyle = C.saved;
+    ctx.fillText(`↓ ${pct(l.ratio)} · ${cmp(l.saved)} توکن ذخیره شد`, L.sqz.x, y + 20);
+  }
+  ctx.globalAlpha = 1;
+
+  if (!S.sqz.length && S.loaded) {
+    ctx.font = '13px Vazirmatn, Segoe UI, Tahoma'; ctx.fillStyle = '#8a90ad'; ctx.textAlign = 'center';
+    ctx.fillText('منتظر اولین خروجی… یک دستور پرخروجی (مثل build یا test) در Claude Code اجرا کنید.', w / 2, h - 22);
+  }
+}
+function glowCircle(ctx, x, y, r, color, a = 0.35) {
+  const g = ctx.createRadialGradient(x, y, r * 0.2, x, y, r * 2.2);
+  g.addColorStop(0, color); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.globalAlpha = a; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 2.2, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+}
+function nodeText(ctx, x, y, title, value, color) {
+  ctx.textAlign = 'center'; ctx.direction = 'rtl';
+  ctx.font = '600 12.5px Vazirmatn, Segoe UI, Tahoma'; ctx.fillStyle = '#aab0cc'; ctx.fillText(title, x, y);
+  ctx.font = '800 17px Vazirmatn, Segoe UI, Tahoma'; ctx.fillStyle = color; ctx.fillText(value, x, y + 22);
+}
+function drawNodes(ctx, L, A, rate, dt) {
+  const rb = A ? A.rb : 0, ra = A ? A.ra : 0, saved = A ? A.rangeSaved : 0;
+  // source
+  glowCircle(ctx, L.src.x, L.src.y, 30, C.raw, 0.25);
+  ctx.fillStyle = '#1a1326'; ctx.strokeStyle = C.raw; ctx.lineWidth = 2;
+  roundRect(ctx, L.src.x - 34, L.src.y - 34, 68, 68, 18); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = C.raw; for (let i = 0; i < 4; i++) { roundRect(ctx, L.src.x - 18, L.src.y - 16 + i * 9, 36 - (i % 2) * 10, 4, 2); ctx.fill(); }
+  nodeText(ctx, L.src.x, L.src.y + 58, 'خروجی خام دستورها', cmp(rb), C.raw);
+
+  // sqz core
+  const s = L.sqz, pul = 1 + 0.06 * Math.sin(flow.t * 3);
+  glowCircle(ctx, s.x, s.y, 46 * pul, C.sqz, 0.45);
+  for (let i = flow.ripples.length - 1; i >= 0; i--) {
+    const r = flow.ripples[i]; r.life += dt; if (r.life > 1.4) { flow.ripples.splice(i, 1); continue; }
+    ctx.strokeStyle = C.saved; ctx.globalAlpha = 1 - r.life / 1.4; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(s.x, s.y, 44 + r.life * 70, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
+  }
+  const g = ctx.createLinearGradient(s.x - 44, s.y - 44, s.x + 44, s.y + 44); g.addColorStop(0, '#7c4dff'); g.addColorStop(1, '#00d2b4');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(s.x, s.y, 42, 0, Math.PI * 2); ctx.fill();
+  ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(flow.t * 0.6);
+  ctx.setLineDash([6, 10]); ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(0, 0, 54, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); ctx.setLineDash([]);
+  ctx.fillStyle = '#fff'; [[26, -11], [17, 0], [8, 11]].forEach(([bw, dy]) => { roundRect(ctx, s.x - bw / 2, s.y + dy - 3, bw, 6, 3); ctx.fill(); });
+  ctx.textAlign = 'center'; ctx.font = '800 14px Segoe UI'; ctx.fillStyle = '#e9e1ff'; ctx.fillText('sqz', s.x, s.y + 76);
+
+  // sent
+  flow.pulseSent = Math.max(0, flow.pulseSent - dt * 1.5); flow.pulseClaude = Math.max(0, flow.pulseClaude - dt * 0.8);
+  const rs = 30 + flow.pulseSent * 5 + flow.pulseClaude * 4;
+  glowCircle(ctx, L.sent.x, L.sent.y, rs, C.sent, 0.3 + flow.pulseClaude * 0.3);
+  ctx.fillStyle = '#121a33'; ctx.strokeStyle = C.sent; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(L.sent.x, L.sent.y, rs, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = C.sent; ctx.font = '800 20px Segoe UI'; ctx.textAlign = 'center'; ctx.fillText('✦', L.sent.x, L.sent.y + 7);
+  nodeText(ctx, L.sent.x, L.sent.y + rs + 22, 'به Claude رسید', cmp(ra), C.sent);
+
+  // saved reservoir
+  flow.pulseSaved = Math.max(0, flow.pulseSaved - dt * 1.2);
+  const R = 52 + flow.pulseSaved * 4, v = L.saved;
+  glowCircle(ctx, v.x, v.y, R, C.saved, 0.25 + flow.pulseSaved * 0.3);
+  ctx.save(); ctx.beginPath(); ctx.arc(v.x, v.y, R, 0, Math.PI * 2); ctx.clip();
+  ctx.fillStyle = '#0d1d1a'; ctx.fillRect(v.x - R, v.y - R, R * 2, R * 2);
+  const lvl = v.y + R - flow.level * R * 2;
+  for (const [amp, ph, al] of [[5, 0, 0.55], [4, 2, 0.9]]) {
+    ctx.beginPath(); ctx.moveTo(v.x - R, v.y + R);
+    for (let x = -R; x <= R; x += 4) ctx.lineTo(v.x + x, lvl + Math.sin(x / 11 + flow.t * 2.2 + ph) * amp);
+    ctx.lineTo(v.x + R, v.y + R); ctx.closePath();
+    const gg = ctx.createLinearGradient(0, lvl, 0, v.y + R); gg.addColorStop(0, `rgba(47,240,160,${al})`); gg.addColorStop(1, 'rgba(0,140,110,.6)');
+    ctx.fillStyle = gg; ctx.fill();
+  }
+  ctx.restore();
+  ctx.strokeStyle = C.saved; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(v.x, v.y, R, 0, Math.PI * 2); ctx.stroke();
+  ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '800 20px Vazirmatn, Segoe UI, Tahoma';
+  ctx.fillText(A && A.rb > 0 ? pct(rate) : '—', v.x, v.y + 7);
+  nodeText(ctx, v.x, v.y + R + 22, 'صرفه‌جویی شد', cmp(saved), C.saved);
+}
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+
+// ---------- charts ----------
+const hover = {timeline: -1, usage: -1};
+function axisLabel(t) {
+  const d = new Date(t);
+  return S.range > 86400000 ? d.toLocaleDateString('fa-IR', {weekday: 'short', day: 'numeric'})
+                            : d.toLocaleTimeString('fa-IR', {hour: '2-digit', minute: '2-digit'});
+}
+function frame(ctx, w, h, max, A) {
+  const P = {l: 52, r: 14, t: 10, b: 28};
+  ctx.font = '11px Vazirmatn, Segoe UI, Tahoma'; ctx.fillStyle = '#5c6280'; ctx.textAlign = 'right'; ctx.direction = 'ltr';
+  for (let i = 0; i <= 4; i++) {
+    const y = P.t + (h - P.t - P.b) * (1 - i / 4);
+    ctx.strokeStyle = 'rgba(255,255,255,.05)'; ctx.beginPath(); ctx.moveTo(P.l, y); ctx.lineTo(w - P.r, y); ctx.stroke();
+    ctx.fillText(cmp(max * i / 4), P.l - 8, y + 4);
+  }
+  ctx.textAlign = 'center';
+  for (let i = 0; i <= 4; i++) {
+    const x = P.l + (w - P.l - P.r) * i / 4;
+    ctx.fillText(axisLabel(A.from + S.range * i / 4), x, h - 8);
+  }
+  return P;
+}
+function drawTimeline(A) {
+  const cv = $('#timeline'), {ctx, w, h} = fitCanvas(cv); ctx.clearRect(0, 0, w, h);
+  let max = 1; for (let i = 0; i < A.N; i++) max = Math.max(max, A.bSent[i] + A.bSaved[i]);
+  const P = frame(ctx, w, h, max, A), cw = (w - P.l - P.r) / A.N, ih = h - P.t - P.b;
+  for (let i = 0; i < A.N; i++) {
+    const x = P.l + i * cw + cw * 0.18, bw = cw * 0.64;
+    const hs = A.bSent[i] / max * ih, hv = A.bSaved[i] / max * ih, y0 = P.t + ih;
+    if (hover.timeline === i) { ctx.fillStyle = 'rgba(255,255,255,.04)'; ctx.fillRect(P.l + i * cw, P.t, cw, ih); }
+    if (hs + hv < 0.5) continue;
+    ctx.fillStyle = C.sent; ctx.fillRect(x, y0 - hs, bw, hs);
+    const g = ctx.createLinearGradient(0, y0 - hs - hv, 0, y0 - hs); g.addColorStop(0, '#2ff0a0'); g.addColorStop(1, 'rgba(47,240,160,.45)');
+    ctx.fillStyle = g; roundRect(ctx, x, y0 - hs - hv, bw, hv, Math.min(4, bw / 2, hv / 2)); ctx.fill();
+  }
+  // cumulative savings line (own scale)
+  let total = 0; const cum = []; for (let i = 0; i < A.N; i++) { total += A.bSaved[i]; cum.push(total); }
+  if (total > 0) {
+    ctx.beginPath();
+    cum.forEach((v, i) => { const x = P.l + (i + 0.5) * cw, y = P.t + ih - v / total * ih * 0.95; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+    ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 2; ctx.shadowColor = '#2ff0a0'; ctx.shadowBlur = 12; ctx.stroke(); ctx.shadowBlur = 0;
+    ctx.fillStyle = '#fff'; ctx.font = '700 12px Vazirmatn, Segoe UI, Tahoma'; ctx.textAlign = 'right'; ctx.direction = 'rtl';
+    ctx.fillText('مجموع: ' + cmp(total), w - P.r - 4, P.t + 14);
+  } else {
+    ctx.fillStyle = '#5c6280'; ctx.textAlign = 'center'; ctx.direction = 'rtl'; ctx.font = '12.5px Vazirmatn, Segoe UI, Tahoma';
+    ctx.fillText('در این بازه هنوز چیزی فشرده نشده', w / 2, h / 2);
+  }
+  cv._geo = {P, cw, N: A.N};
+}
+function drawUsage(A) {
+  const cv = $('#usage'), {ctx, w, h} = fitCanvas(cv); ctx.clearRect(0, 0, w, h);
+  const keys = USE.filter(u => !S.hiddenUse.has(u.k));
+  let max = 1; for (let i = 0; i < A.N; i++) max = Math.max(max, keys.reduce((s, u) => s + A.bu[u.k][i], 0));
+  const P = frame(ctx, w, h, max, A), cw = (w - P.l - P.r) / A.N, ih = h - P.t - P.b;
+  for (let i = 0; i < A.N; i++) {
+    if (hover.usage === i) { ctx.fillStyle = 'rgba(255,255,255,.04)'; ctx.fillRect(P.l + i * cw, P.t, cw, ih); }
+    let y = P.t + ih; const x = P.l + i * cw + cw * 0.18, bw = cw * 0.64;
+    for (const u of keys) {
+      const hh = A.bu[u.k][i] / max * ih; if (hh <= 0) continue;
+      ctx.fillStyle = u.color; ctx.fillRect(x, y - hh, bw, hh); y -= hh;
+    }
+  }
+  if (!A.turns) {
+    const msg = S.claudeLoaded ? 'در این بازه پاسخی از Claude ثبت نشده' : 'در حال خواندن تاریخچه‌ی Claude Code…';
+    ctx.fillStyle = '#5c6280'; ctx.textAlign = 'center'; ctx.direction = 'rtl'; ctx.font = '12.5px Vazirmatn, Segoe UI, Tahoma';
+    ctx.fillText(msg, w / 2, h / 2);
+  }
+  cv._geo = {P, cw, N: A.N};
+}
+function buildUsageLegend() {
+  const el = $('#ulegend'); el.innerHTML = '';
+  for (const u of USE) {
+    const s = document.createElement('span'); s.innerHTML = `<i style="background:${u.color}"></i>${u.name}`;
+    s.classList.toggle('off', S.hiddenUse.has(u.k));
+    s.onclick = () => { S.hiddenUse.has(u.k) ? S.hiddenUse.delete(u.k) : S.hiddenUse.add(u.k); buildUsageLegend(); S.dirty = true; };
+    el.appendChild(s);
+  }
+}
+function attachHover(id, key, describe) {
+  const cv = $(id), tip = $('#tip');
+  cv.addEventListener('mousemove', e => {
+    const g = cv._geo; if (!g) return;
+    const r = cv.getBoundingClientRect(), x = e.clientX - r.left, i = Math.floor((x - g.P.l) / g.cw);
+    if (i < 0 || i >= g.N) { hover[key] = -1; tip.style.opacity = 0; S.dirty = true; return; }
+    if (hover[key] !== i) { hover[key] = i; S.dirty = true; }
+    tip.innerHTML = describe(i); tip.style.opacity = 1;
+    tip.style.left = Math.min(innerWidth - 220, e.clientX + 16) + 'px'; tip.style.top = (e.clientY + 14) + 'px';
+  });
+  cv.addEventListener('mouseleave', () => { hover[key] = -1; tip.style.opacity = 0; S.dirty = true; });
+}
+function bucketTitle(i) { const A = S.A, t0 = A.from + i * A.step; return `<div style="color:#8a90ad">${axisLabel(t0)} ← ${axisLabel(t0 + A.step)}</div>`; }
+attachHover('#timeline', 'timeline', i => {
+  const A = S.A, s = A.bSent[i], v = A.bSaved[i];
+  return bucketTitle(i) + `<div>خام: <b>${fmt(s + v)}</b></div><div style="color:var(--sent)">رسید: <b>${fmt(s)}</b></div><div style="color:var(--saved)">صرفه‌جویی: <b>${fmt(v)}</b>${s + v ? ' (' + pct(v / (s + v)) + ')' : ''}</div>`;
+});
+attachHover('#usage', 'usage', i => {
+  const A = S.A;
+  return bucketTitle(i) + USE.map(u => `<div style="color:${u.color}">${u.name}: <b>${fmt(A.bu[u.k][i])}</b></div>`).join('');
+});
+
+// donuts
+const donutState = {};
+function drawDonut(id, items, centerTop, centerBottom) {
+  const cv = $(id), {ctx, w, h} = fitCanvas(cv), cx = w / 2, cy = h / 2, r = Math.min(w, h) / 2 - 10;
+  const st = donutState[id] || (donutState[id] = {});
+  const total = items.reduce((s, x) => s + x.v, 0);
+  ctx.clearRect(0, 0, w, h);
+  ctx.lineWidth = 20; ctx.strokeStyle = 'rgba(255,255,255,.05)'; ctx.beginPath(); ctx.arc(cx, cy, r - 10, 0, Math.PI * 2); ctx.stroke();
+  let a = -Math.PI / 2;
+  for (const it of items) {
+    const target = total ? it.v / total : 0;
+    st[it.name] = lerp(st[it.name] ?? 0, target, 0.08);
+    const sweep = st[it.name] * Math.PI * 2;
+    if (sweep > 0.002) {
+      ctx.strokeStyle = it.color; ctx.lineCap = 'butt';
+      ctx.beginPath(); ctx.arc(cx, cy, r - 10, a + 0.015, a + sweep - 0.015); ctx.stroke();
+    }
+    a += sweep;
+  }
+  ctx.textAlign = 'center'; ctx.direction = 'rtl'; ctx.fillStyle = '#fff'; ctx.font = '800 19px Vazirmatn, Segoe UI, Tahoma';
+  ctx.fillText(centerTop, cx, cy + 4); ctx.fillStyle = '#8a90ad'; ctx.font = '11.5px Vazirmatn, Segoe UI, Tahoma'; ctx.fillText(centerBottom, cx, cy + 24);
+}
+function renderRows(id, items) {
+  const total = items.reduce((s, x) => s + x.v, 0);
+  const html = items.length ? items.map(it => `<div class="row"><i style="background:${it.color}"></i><span class="n ${it.ltr ? 'ltr' : ''}" style="text-align:right">${esc(it.name)}</span><span class="v">${cmp(it.v)} · ${total ? pct(it.v / total) : ''}</span></div>`).join('')
+    : '<div class="empty" style="padding:10px">داده‌ای در این بازه نیست</div>';
+  const el = $(id); if (el._h !== html) { el.innerHTML = html; el._h = html; }
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+function drawShares(A) {
+  const cmds = [...A.cmds.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  const top = cmds.slice(0, 7).map(([name, v], i) => ({name, v, color: PALETTE[i], ltr: true}));
+  const rest = cmds.slice(7).reduce((s, [, v]) => s + v, 0);
+  if (rest > 0) top.push({name: 'سایر', v: rest, color: PALETTE[7]});
+  drawDonut('#d-cmd', top, cmp(A.rangeSaved), 'توکن ذخیره‌شده');
+  renderRows('#r-cmd', top);
+
+  const stages = [...A.stages.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  const sTotal = stages.reduce((s, [, v]) => s + v, 0);
+  const sh = stages.length ? stages.map(([k, v]) => `<div class="bar"><div class="top"><span>${STAGE_NAMES[k] || k}</span><span>${cmp(v)} · ${pct(v / sTotal)}</span></div><div class="track"><i data-w="${(v / stages[0][1] * 100).toFixed(1)}" style="background:linear-gradient(90deg,${STAGE_COLORS[k] || '#888'},${STAGE_COLORS[k] || '#888'}99)"></i></div></div>`).join('')
+    : '<div class="empty">در این بازه هنوز چیزی فشرده نشده</div>';
+  const se = $('#stages');
+  if (se._h !== sh) { se.innerHTML = sh; se._h = sh; requestAnimationFrame(() => se.querySelectorAll('.track i').forEach(i => i.style.width = i.dataset.w + '%')); }
+
+  const use = USE.map(u => ({name: u.name, v: A['u' + u.k], color: u.color}));
+  drawDonut('#d-use', use, cmp(A.rangeUse), 'توکن در بازه');
+  renderRows('#r-use', use.filter(u => u.v > 0));
+  const models = [...A.models.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const mh = models.map(([m, v]) => `<div class="row"><span class="n ltr" style="text-align:right;color:#aab0cc">${esc(m)}</span><span class="v">${cmp(v)}</span></div>`).join('');
+  const me = $('#models'); if (me._h !== mh) { me.innerHTML = mh; me._h = mh; }
+}
+
+// ---------- feed ----------
+function addFeed(e, live) {
+  S.feed.unshift({...e, isNew: live});
+  if (S.feed.length > 120) S.feed.length = 120;
+  if (live) renderFeed();
+}
+function feedItem(e) {
+  if (e.kind === 's') {
+    const saved = Math.max(0, e.before - e.after), r = e.before ? saved / e.before : 0;
+    return `<div class="item ${e.isNew ? 'new' : ''}"><div class="ic s">↓</div>
+      <div style="min-width:0"><div class="t ltr" style="text-align:right">${esc(e.cmd)}</div><div class="m">${esc(base(e.project)) || (e.source || 'sqz')} · <span data-t="${e.t}">${ago(e.t)}</span></div></div>
+      <div class="r"><div class="ltr">${cmp(e.before)} → ${cmp(e.after)}</div><span class="badge">−${pct(r)}</span><div class="mini"><i style="width:${(100 - r * 100).toFixed(1)}%"></i></div></div></div>`;
+  }
+  const tot = e.a + e.o + e.r + e.w;
+  return `<div class="item ${e.isNew ? 'new' : ''}"><div class="ic c">✦</div>
+    <div style="min-width:0"><div class="t">پاسخ Claude <span class="ltr" style="color:#8a90ad;font-weight:400">${esc(shortModel(e.m))}${e.s ? ' · subagent' : ''}</span></div>
+    <div class="m">تازه ${cmp(e.a + e.w)} · cache ${cmp(e.r)} · خروجی ${cmp(e.o)} · <span data-t="${e.t}">${ago(e.t)}</span></div></div>
+    <div class="r"><div>${cmp(tot)}</div><span class="badge v">توکن</span></div></div>`;
+}
+function renderFeed() {
+  const list = S.feed.filter(e => S.feedFilter === 'all' || e.kind === S.feedFilter);
+  $('#feed').innerHTML = list.length ? list.map(feedItem).join('')
+    : '<div class="empty">هنوز رویدادی نیست.<br>با هر دستوری که Claude Code اجرا کند، اینجا یک ردیف ظاهر می‌شود.</div>';
+  S.feed.forEach(e => e.isNew = false);
+}
+setInterval(() => document.querySelectorAll('[data-t]').forEach(el => el.textContent = ago(+el.dataset.t)), 5000);
+
+// ---------- main loop ----------
+let last = performance.now(), lastAgg = 0;
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (S.dirty || now - lastAgg > 2000) {
+    S.A = aggregate(); lastAgg = now;
+    drawTimeline(S.A); drawUsage(S.A); drawSpark(S.A);
+    S.dirty = false;
+  }
+  if (S.A) { drawKpis(S.A); drawShares(S.A); }
+  drawFlow(dt, S.A);
+  const up = Math.floor((Date.now() - S.opened) / 1000);
+  const hh = Math.floor(up / 3600), mm = Math.floor(up / 60) % 60, ss = up % 60;
+  $('#uptime').textContent = (hh ? hh + ':' : '') + String(mm).padStart(2, '0') + ':' + String(ss).padStart(2, '0');
+  requestAnimationFrame(loop);
+}
+buildUsageLegend();
+addEventListener('resize', () => S.dirty = true);
+requestAnimationFrame(loop);
+send('ready');
+</script>
+</body>
+</html>
