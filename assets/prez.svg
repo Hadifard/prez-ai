@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="256" height="256">
+  <!-- PREZ logo · Hadi Sarhangi Fard · github.com/Hadifard · linkedin.com/in/hadi-sarhangi-fard-mech-eng -->
+  <rect x="3" y="3" width="94" height="94" rx="20" fill="#000"/>
+  <g fill="none" stroke-linecap="square"><path d="M15 29.5 V69.5 M85 29.5 V69.5 M15 29.5 L40 44 M85 69.5 L60 55" stroke="#f2f4f6" stroke-width="3.2"/><path d="M15 69.5 L85 29.5" stroke="#f2f4f6" stroke-width="6.8"/></g>
+</svg>

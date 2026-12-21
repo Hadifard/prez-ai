@@ -1,0 +1,327 @@
+<!--
+  PREZ: token-saving output compression for AI coding agents.
+  Copyright (c) 2026 Hadi Sarhangi Fard
+  GitHub: https://github.com/Hadifard · LinkedIn: https://www.linkedin.com/in/hadi-sarhangi-fard-mech-eng
+-->
+<p align="center">
+  <img src="assets/prez.svg" width="112" alt="PREZ logo">
+</p>
+
+<h1 align="center">PREZ</h1>
+
+<p align="center">
+  <b>Cut the tokens your AI coding agent spends reading command output.</b><br>
+  PREZ sits between your tools and the model and hands it the part of the output that matters.
+  Nothing important is dropped, and anything it shortens can be fetched in full.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Hadifard/prez-ai/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/Hadifard/prez-ai?color=13a66b"></a>
+  <a href="https://github.com/Hadifard/prez-ai/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Hadifard/prez-ai/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
+  <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-555">
+</p>
+
+<p align="center">
+  <b>83% fewer tokens</b> on a public benchmark of everyday commands ·
+  <b>70%</b> on the outputs it changed in 6 days of real use ·
+  works with <b>Claude Code, Codex, Gemini CLI, Cursor, Copilot, Windsurf</b> and any chat
+</p>
+
+<p align="center">
+  <img src="docs/img/dashboard.png" alt="PREZ dashboard" width="900">
+</p>
+
+---
+
+## Contents
+
+- [Why](#why) · [How much it saves](#how-much-it-saves) · [Install](#install) · [Use it](#use-it)
+- [Agents and models](#works-with-your-agent) · [Compression levels](#compression-levels) · [How it works](#how-it-works)
+- [Safety](#what-prez-never-does) · [Dashboard](#the-dashboard) · [Commands](#commands) · [Uninstall](#uninstall) · [Build](#build-from-source) · [Author](#author)
+
+## Why
+
+An AI coding agent runs commands and reads everything they print: `git log`, test runs, `grep` over a whole
+project, build logs, directory listings. Most of it is noise (progress bars, passing tests, repeated lines,
+hints, padding). The model still pays for every token, and it pays again on every later turn, because the
+output stays in the conversation.
+
+PREZ catches each output before the model sees it and:
+
+- **filters** it per command (git, cargo, npm/jest/vitest, pytest, pip, ls, grep/rg, find, docker, kubectl,
+  PowerShell tables, Python output and more): drops noise, keeps errors, warnings, paths and line numbers;
+- **cleans** it for any command: ANSI colors, progress bars, blank-line runs, repeated and near-identical
+  lines, library stack frames;
+- **caps** very long output to a token budget, keeping the head, the tail and every line that looks
+  important, and stores the full text so the model can ask for it (`prez show <id>`);
+- **skips** outputs it cannot improve by at least 5%, and never touches source files the agent is reading
+  to edit.
+
+One small Rust binary, no network access, no telemetry. Everything stays on your machine.
+
+## How much it saves
+
+All numbers below are measured, and the benchmark is reproducible: [`bench/run.py`](bench/run.py)
+clones the projects at fixed tags, runs the commands and feeds each output to PREZ exactly as Claude Code
+does. Token counts use the same estimator for every column. Full method: [docs/benchmark.md](docs/benchmark.md).
+
+### Public benchmark: 24 everyday commands on [flask](https://github.com/pallets/flask) 3.0.0, [express](https://github.com/expressjs/express) 4.19.2 and [ripgrep](https://github.com/BurntSushi/ripgrep) 14.1.0
+
+<p align="center"><img src="docs/img/commands.svg" alt="Tokens saved per command, PREZ vs RTK" width="820"></p>
+
+| Command | Raw tokens (3 repos) | PREZ L2 | Saved | RTK 1.4.0 saved |
+|---|---:|---:|---:|---:|
+| `git log -20` | 6,115 | 3,051 | **50%** | 51% |
+| `git log --stat -5` | 1,765 | 1,221 | **31%** | 0% |
+| `git show HEAD~1` | 6,529 | 1,711 | **74%** | 22% |
+| `git diff HEAD~6 HEAD` | 10,253 | 2,872 | **72%** | 27% |
+| `grep -rn <pattern> <dir>` | 52,989 | 2,927 | **94%** | 68% |
+| `find . -type f` | 9,646 | 2,542 | **74%** | failed¹ |
+| `ls -la` | 1,771 | 423 | **76%** | 64% |
+| `ls -laR <dir>` | 2,291 | 593 | **74%** | 66% |
+| **All 24 outputs** | **91,359** | **15,340** | **83.2%** | 56.3%² |
+
+¹ RTK 1.4.0 passed the `-not -path` expression to `find` unquoted, and `find` exited with an error.
+² On the 21 outputs where RTK produced a result. PREZ saves 84.3% on those same 21.
+
+### Every level, and how much of it is lossless
+
+<p align="center"><img src="docs/img/levels.svg" alt="Tokens saved per compression level" width="820"></p>
+
+The dark part of each bar is saved by filters and cleanup alone: nothing the model needs is lost.
+The light part comes from the length cap. The full output is kept on disk and the model is told
+how to get it.
+
+| Level | Budget per output | Saved | of which lossless |
+|---|---:|---:|---:|
+| L1 Minimal | 8,000 tokens | 50.9% | 31.9% |
+| **L2 Balanced** (default) | **1,200 tokens** | **83.2%** | **34.0%** |
+| L3 Firm | 800 tokens | 87.0% | 35.5% |
+| L4 Aggressive | 500 tokens | 90.3% | 35.4% |
+| L5 Maximum | 300 tokens | 93.3% | 35.3% |
+
+### Real use: 6 days of one developer's Claude Code sessions
+
+The author's own sessions (3,081 tool outputs: shell commands, searches and file reads) were replayed
+through PREZ at L2. Only totals are published, no commands or content
+([bench/real-usage.json](bench/real-usage.json)).
+
+<p align="center"><img src="docs/img/real-usage.svg" alt="Savings on real usage" width="860"></p>
+
+| | Result |
+|---|---|
+| Outputs PREZ changed | 359, from 740,970 to 219,151 tokens: **70.4% saved** |
+| Outputs passed through unchanged (gain < 5%) | 586 (266,338 tokens) |
+| All tool output, including source-file reads and `cat`/`sed` output PREZ deliberately leaves alone | 13.65M to 12.44M characters: **8.9% smaller** |
+| Where the saving came from | 86% length cap (full copy kept), 8% command filters, 5% similar lines, the rest cleanup |
+
+**How to read these numbers honestly**
+
+- "70%" counts the outputs PREZ changed. That is how RTK's `rtk gain` counts, so the two compare directly.
+- "9%" is the share of *all* tool output. It is lower because most of what an agent reads is source code
+  it is about to edit (through Read, `cat` or `sed`), and PREZ never changes that.
+- Your total bill also includes your prompts, the model's answers and the whole conversation re-read on each
+  turn (mostly from the prompt cache). PREZ shrinks the tool-output part, and because that output stays in
+  the context, every later turn gets smaller too.
+
+## Install
+
+### Windows
+
+Open PowerShell and run:
+
+```powershell
+irm https://raw.githubusercontent.com/Hadifard/prez-ai/main/install.ps1 | iex
+```
+
+Or download `prez-windows-x64.zip` from the [latest release](https://github.com/Hadifard/prez-ai/releases/latest),
+unzip it and **double-click `prez-app.exe`**. Either way PREZ:
+
+- installs to `%USERPROFILE%\.prez\bin` and adds it to your `PATH`,
+- sets up the Claude Code hooks,
+- adds Start menu and desktop shortcuts,
+- starts the dashboard. From then on it starts whenever Claude does, and with Windows.
+
+### macOS and Linux
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Hadifard/prez-ai/main/install.sh | sh
+```
+
+This installs the `prez` command to `~/.local/bin` and sets up the Claude Code hooks. Prebuilt binaries:
+macOS (Apple Silicon and Intel) and Linux (x64 and arm64, static).
+
+### Then
+
+Restart Claude Code. That's it: there is nothing else to configure.
+
+```sh
+prez --version     # prez 0.1.0
+prez gain          # tokens saved so far
+```
+
+## Use it
+
+**With Claude Code you do nothing.** PREZ runs as a `PostToolUse` hook: commands run exactly as Claude
+wrote them, and PREZ only replaces the output Claude reads (Bash, PowerShell, Grep, and reads of log/data
+files). Permission rules are not affected. If anything goes wrong, the hook gives Claude the original output.
+
+When PREZ shortens an output, the model sees a last line like this and can fetch the rest itself:
+
+```
+[prez: output shortened ~11,942→~947 tokens. Full output: prez show 3df850fb9254]
+```
+
+## Works with your agent
+
+| Agent / model | How PREZ plugs in | Setup |
+|---|---|---|
+| **Claude Code** | Hook replaces tool output transparently | done by the installer (`prez init`) |
+| **OpenAI Codex CLI** | Instructions in `AGENTS.md` to run long commands through `prez run` | `prez init --agent codex` |
+| **Gemini CLI** | Instructions in `GEMINI.md` | `prez init --agent gemini` |
+| **Cursor** | Rule in `.cursor/rules/prez.mdc` | `prez init --agent cursor` |
+| **GitHub Copilot** (agent mode) | `.github/copilot-instructions.md` | `prez init --agent copilot` |
+| **Windsurf** | `.windsurfrules` | `prez init --agent windsurf` |
+| Any agent that reads `AGENTS.md` | `AGENTS.md` | `prez init --agent agents` |
+| **Any chat**: ChatGPT, Gemini, Claude.ai, DeepSeek… | Compress logs before you paste them | `prez compress build.log` |
+| Any script or tool | Pipe or wrap | `cmd \| prez compress` · `prez run -- cmd` |
+
+Run `prez init --agent …` in your project folder. It adds a short, clearly marked block to that agent's
+instruction file and leaves the rest of the file alone. `--uninstall` removes the block again.
+Only Claude Code lets a hook replace tool output today; the other agents follow the instruction and call
+`prez run` themselves.
+
+## Compression levels
+
+Pick a level in the dashboard (the **COMPRESSION** menu, or turn the handwheel on the compressor) or in
+`~/.prez/config.json`. L1 to L3 are the safe zone. Higher levels cap output harder, and the model has to
+fetch full text more often.
+
+| Level | Budget per output | Use it when |
+|---|---:|---|
+| L1 Minimal | 8,000 | you want only lossless cleanup and a cap on huge outputs |
+| **L2 Balanced** | **1,200** | **recommended default** |
+| L3 Firm | 800 | long sessions, tight budgets |
+| L4 Aggressive | 500 | experiments; answers may need extra lookups |
+| L5 Maximum | 300 | experiments only |
+
+Pause or bypass at any time (dashboard **Pause**, or set `PREZ_DISABLE=1`). Put `PREZ_RAW=1` in a single
+command to get its raw output.
+
+## How it works
+
+```
+tool output ─► per-command filter ─► ANSI / progress ─► blank lines ─► stack frames
+            ─► repeated lines ─► similar lines ─► repeated outputs ─► budget cap ─► model
+                                                                         │
+                                               full text ◄── prez show <id> (stored locally)
+```
+
+- **Per-command filters**: git status/log/diff/show, cargo, npm/pnpm/yarn/jest/vitest, pytest, pip,
+  `ls`/`dir`/`Get-ChildItem`, `grep`/`rg`/`findstr`, `find`/`fd`, docker, kubectl, PowerShell tables and
+  `Format-List`, Python output (numpy reprs, long floats, padded tables).
+- **Signal detection**: lines with errors, warnings, failures, panics, tracebacks, assertions, `file:line`
+  locations or diff hunks are never dropped by any stage.
+- **Repeated outputs**: if a command prints exactly what it printed earlier in the same session, the model
+  gets a one-line note instead of the whole thing again.
+- **Budget cap**: keeps the beginning and the end, plus important lines from the middle, up to the level's
+  budget.
+
+## What PREZ never does
+
+- Change the command that runs, its exit code, or anything on disk except its own `~/.prez` folder.
+- Change source files the agent reads (`.py`, `.js`, `.rs`, `.md`, …), because edits quote them exactly.
+  Only logs and data files (`.log`, `.txt`, `.out`, `.jsonl`, `.csv`, …) are compressed on Read.
+- Compress `cat`, `head`, `tail`, `sed`, `type` and similar file-printing commands.
+- Drop an error, warning, file path or line number.
+- Send anything over the network.
+- Make output longer: if a result isn't at least 5% smaller, the original goes through.
+
+## The dashboard
+
+`prez-app` (Windows) shows the savings live as a process diagram:
+
+- raw output flows from **TK-101** through the **U-100** compressor into **TK-201 CLAUDE** and **TK-301 SAVED**;
+- turn the **HV-100** handwheel to change the level; the wall lamp shifts from green to red as you go higher;
+- click the **XV-102** bypass valve to pause: everything flows around the compressor and the alarm beacon turns;
+- live counters for this session and all time (saved / processed), the current saving rate, Claude usage,
+  savings over time, and the share per command and per stage.
+
+Closing the window keeps PREZ running in the tray. Quit from the tray icon's menu.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `prez run -- <cmd>` | Run a command and print its compressed output; the exit code is preserved |
+| `prez compress [file]` | Compress a file or stdin |
+| `prez show <id>` | Print the full text behind a shortened output |
+| `prez count [file]` | Estimate tokens in a file or stdin |
+| `prez gain` | Tokens saved so far, by command |
+| `prez init` | Install the Claude Code hooks (`--project` for this project only) |
+| `prez init --agent <name>` | Set up codex, gemini, cursor, copilot, windsurf or agents |
+| `prez init --uninstall` | Remove the hooks (with `--agent`, remove the instruction block) |
+
+## Uninstall
+
+```sh
+prez init --uninstall          # remove the Claude Code hooks
+```
+
+Windows, to remove everything (PowerShell):
+
+```powershell
+prez init --uninstall
+Get-Process prez-app -ErrorAction SilentlyContinue | Stop-Process
+schtasks /delete /tn PREZ /f
+reg delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v PREZ /f
+Remove-Item "$env:USERPROFILE\.prez" -Recurse -Force
+Remove-Item "$([Environment]::GetFolderPath('Desktop'))\PREZ.lnk", "$([Environment]::GetFolderPath('Programs'))\PREZ.lnk" -ErrorAction SilentlyContinue
+```
+
+macOS/Linux: `prez init --uninstall && rm -rf ~/.prez ~/.local/bin/prez`.
+
+## Build from source
+
+Requires [Rust](https://rustup.rs) 1.80 or newer.
+
+```sh
+git clone https://github.com/Hadifard/prez-ai && cd prez-ai
+cargo build --release -p prez-cli          # the prez command (all platforms)
+cargo build --release -p prez-app          # the dashboard (Windows)
+cargo test -p prez-core -p prez-cli
+```
+
+Reproduce the benchmark: `python bench/run.py --prez target/release/prez` then `python bench/charts.py`
+(needs git, bash and matplotlib; add `--rtk /path/to/rtk` to compare).
+
+Layout: `crates/prez-core` (compression engine), `crates/prez-cli` (the `prez` command and agent hooks),
+`crates/prez-app` (dashboard and tray app), `bench/` (benchmark), `docs/` (charts, notes).
+
+## FAQ
+
+**Will the model miss something?** Errors, warnings, paths and line numbers are always kept. Anything cut
+by the budget is stored, and the model is told how to fetch it. At L2, a third of the benchmark saving
+is fully lossless; the rest is the cap on very long outputs.
+
+**Does it slow things down?** The hook runs a native binary in a few milliseconds per output.
+
+**Does it work offline / with my private code?** Yes. PREZ makes no network requests.
+
+**How is this different from RTK?** RTK rewrites a known set of commands into its own versions. PREZ
+leaves your commands alone and works on any output: per-command filters where it knows the command,
+generic cleanup everywhere else, plus Grep and log reads, repeated outputs, a recoverable budget cap,
+other agents, and a live dashboard. On the same 21 outputs above: RTK 56%, PREZ 84%.
+
+## Author
+
+**Hadi Sarhangi Fard**
+· GitHub [@Hadifard](https://github.com/Hadifard)
+· LinkedIn [hadi-sarhangi-fard-mech-eng](https://www.linkedin.com/in/hadi-sarhangi-fard-mech-eng)
+
+If PREZ saves you tokens, a ⭐ on the repo helps others find it.
+
+## License
+
+[MIT](LICENSE) © 2026 Hadi Sarhangi Fard. Free to use, change and share, including commercially.

@@ -1,0 +1,8 @@
+{
+ "note": "Aggregate numbers only. One developer's real Claude Code sessions over 6 days (Dec 2026), replayed through PREZ v0.1.0 at level 2 (Balanced), one session at a time. No commands, paths or content are published.",
+ "outputs": 3081,
+ "all_tool_output_chars": {"before": 13650000, "after": 12440000},
+ "handled": {"outputs": 359, "tokens_before": 740970, "tokens_after": 219151},
+ "passed_unchanged": {"outputs": 586, "tokens": 266338},
+ "stages_tokens_saved": {"budget": 455992, "filter": 42534, "similar": 24687, "ansi": 6105, "dedupe": 1250, "whitespace": 659, "stack": 470}
+}

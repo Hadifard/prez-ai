@@ -3,6 +3,9 @@ name = "prez-cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "PREZ command-line tool and agent hooks: compress command, search and log output before an AI model reads it."
 
 [[bin]]
 name = "prez"

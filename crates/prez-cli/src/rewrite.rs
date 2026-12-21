@@ -1,3 +1,8 @@
+// PREZ: token-saving output compression for AI coding agents.
+// Copyright (c) 2026 Hadi Sarhangi Fard
+// GitHub: https://github.com/Hadifard · LinkedIn: https://www.linkedin.com/in/hadi-sarhangi-fard-mech-eng
+// Project: https://github.com/Hadifard/prez-ai · SPDX-License-Identifier: MIT
+
 //! Decide whether, and how, to route a shell command through `prez run`.
 //!
 //! Conservative by design: a command is only rewritten when every part of

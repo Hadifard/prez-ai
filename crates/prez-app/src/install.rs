@@ -1,3 +1,8 @@
+// PREZ: token-saving output compression for AI coding agents.
+// Copyright (c) 2026 Hadi Sarhangi Fard
+// GitHub: https://github.com/Hadifard · LinkedIn: https://www.linkedin.com/in/hadi-sarhangi-fard-mech-eng
+// Project: https://github.com/Hadifard/prez-ai · SPDX-License-Identifier: MIT
+
 //! `prez-app --install`:
 //! - copies the app and the `prez` CLI to `<prez home>/bin`,
 //! - writes the icon and adds "PREZ" shortcuts to the Desktop and Start menu,
@@ -14,6 +19,18 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 pub const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+
+/// Running from an unpacked release (prez.exe beside us) rather than from the installed folder.
+pub fn is_unpacked_release() -> bool {
+    let Ok(exe) = std::env::current_exe() else { return false };
+    let Some(dir) = exe.parent() else { return false };
+    let installed = feed::prez_home().join("bin");
+    let same = match (fs::canonicalize(dir), fs::canonicalize(&installed)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    };
+    dir.join("prez.exe").exists() && !same
+}
 
 pub fn run() {
     let report = match install() {
@@ -54,11 +71,14 @@ fn install() -> Result<Vec<String>, String> {
            Remove-Item -LiteralPath (Join-Path $d 'sqz Studio.lnk') -ErrorAction SilentlyContinue; \
            $p = Join-Path $d 'PREZ.lnk'; $s = $w.CreateShortcut($p); \
            $s.TargetPath = '{exe}'; $s.WorkingDirectory = '{dir}'; $s.IconLocation = '{ico},0'; \
-           $s.Description = 'PREZ - token compression for Claude'; $s.Save(); Write-Output ('shortcut: ' + $p) }}; \
+           $s.Description = 'PREZ - token-saving output compression for AI coding agents'; $s.Save(); Write-Output ('shortcut: ' + $p) }}; \
          $a = New-ScheduledTaskAction -Execute '{exe}' -WorkingDirectory '{dir}'; \
          $t = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0 -MultipleInstances IgnoreNew; \
          Register-ScheduledTask -TaskName 'PREZ' -Action $a -Settings $t -Description 'Starts PREZ outside Claude' -Force | Out-Null; \
-         Write-Output 'scheduled task: PREZ'",
+         Write-Output 'scheduled task: PREZ'; \
+         $up = [Environment]::GetEnvironmentVariable('Path', 'User'); if ($null -eq $up) {{ $up = '' }}; \
+         if (($up -split ';') -notcontains '{dir}') {{ [Environment]::SetEnvironmentVariable('Path', ($up.TrimEnd(';') + ';{dir}').TrimStart(';'), 'User'); Write-Output 'PATH: added {dir}' }} \
+         else {{ Write-Output 'PATH: ok' }}",
         exe = ps(&exe),
         dir = ps(&bin),
         ico = ps(&ico),
@@ -119,7 +139,7 @@ pub fn ensure_start_menu() {
     let ps = |s: &Path| s.display().to_string().replace('\'', "''");
     let script = format!(
         "$w = New-Object -ComObject WScript.Shell; $s = $w.CreateShortcut('{lnk}'); $s.TargetPath = '{exe}'; \
-         $s.WorkingDirectory = '{dir}'; $s.IconLocation = '{ico},0'; $s.Description = 'PREZ - token compression for Claude'; $s.Save()",
+         $s.WorkingDirectory = '{dir}'; $s.IconLocation = '{ico},0'; $s.Description = 'PREZ - token-saving output compression for AI coding agents'; $s.Save()",
         lnk = ps(&lnk),
         exe = ps(&exe),
         dir = ps(&bin),

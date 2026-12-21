@@ -1,3 +1,8 @@
+// PREZ: token-saving output compression for AI coding agents.
+// Copyright (c) 2026 Hadi Sarhangi Fard
+// GitHub: https://github.com/Hadifard · LinkedIn: https://www.linkedin.com/in/hadi-sarhangi-fard-mech-eng
+// Project: https://github.com/Hadifard/prez-ai · SPDX-License-Identifier: MIT
+
 //! PREZ: live view of how many tokens Claude uses and how many PREZ saves.
 //!
 //! - Double-click: the window opens and everything starts at once.
@@ -44,7 +49,10 @@ enum UserEvent {
 }
 
 fn main() {
-    if std::env::args().any(|a| a == "--install") {
+    // `--install`, or a double-click on the copy unpacked from a release zip
+    // (prez.exe next to it, outside ~/.prez/bin): install, then the installed
+    // copy is started by the Task Scheduler.
+    if std::env::args().any(|a| a == "--install") || (install::is_unpacked_release() && !std::env::args().any(|a| a == "--no-install" || a == "--background")) {
         install::run();
         return;
     }

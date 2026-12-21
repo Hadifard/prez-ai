@@ -1,3 +1,8 @@
+// PREZ: token-saving output compression for AI coding agents.
+// Copyright (c) 2026 Hadi Sarhangi Fard
+// GitHub: https://github.com/Hadifard · LinkedIn: https://www.linkedin.com/in/hadi-sarhangi-fard-mech-eng
+// Project: https://github.com/Hadifard/prez-ai · SPDX-License-Identifier: MIT
+
 //! Fit lines into a token budget: keep the head, the tail, and as many
 //! important lines from the middle as fit, in their original order.
 

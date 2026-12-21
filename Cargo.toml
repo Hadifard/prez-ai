@@ -5,7 +5,9 @@ members = ["crates/prez-core", "crates/prez-cli", "crates/prez-app"]
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-license = "Apache-2.0"
+license = "MIT"
+authors = ["Hadi Sarhangi Fard <https://github.com/Hadifard>"]
+repository = "https://github.com/Hadifard/prez-ai"
 
 [workspace.dependencies]
 regex = "1"

@@ -1,5 +1,11 @@
-//! The app icon, drawn in code: a graphite square with three bars that get
-//! shorter (output being squeezed), the last one in the accent colour.
+// PREZ: token-saving output compression for AI coding agents.
+// Copyright (c) 2026 Hadi Sarhangi Fard
+// GitHub: https://github.com/Hadifard · LinkedIn: https://www.linkedin.com/in/hadi-sarhangi-fard-mech-eng
+// Project: https://github.com/Hadifard/prez-ai · SPDX-License-Identifier: MIT
+
+//! The app icon, drawn in code: thin white lines on black, two uprights,
+//! two short diagonals and one long diagonal through the middle, which is
+//! drawn thicker. The same geometry is in assets/prez.svg.
 
 /// RGBA pixels, `size` x `size`, top row first.
 pub fn rgba(size: u32) -> Vec<u8> {
@@ -32,23 +38,33 @@ pub fn rgba(size: u32) -> Vec<u8> {
     out
 }
 
+/// Thin lines: left and right uprights, and the short diagonals from the
+/// top-left and bottom-right corners. The long middle diagonal is thicker.
+const THIN: [((f32, f32), (f32, f32)); 4] = [
+    ((0.15, 0.295), (0.15, 0.695)),
+    ((0.85, 0.295), (0.85, 0.695)),
+    ((0.15, 0.295), (0.40, 0.44)),
+    ((0.85, 0.695), (0.60, 0.55)),
+];
+const MIDDLE: ((f32, f32), (f32, f32)) = ((0.15, 0.695), (0.85, 0.295));
+
 /// Color at (x, y) in 0..1, or None outside the shape.
 fn sample(x: f32, y: f32) -> Option<(f32, f32, f32)> {
-    let (m, rad) = (0.04, 0.22);
+    let (m, rad) = (0.03, 0.2);
     if !in_round_rect(x, y, m, m, 1.0 - m, 1.0 - m, rad) {
         return None;
     }
-    // Bars: centered, shrinking.
-    let bars = [(0.30, 0.66), (0.47, 0.46), (0.64, 0.24)];
-    for (i, (cy, w)) in bars.into_iter().enumerate() {
-        let h = 0.1;
-        if in_round_rect(x, y, 0.5 - w / 2.0, cy - h / 2.0, 0.5 + w / 2.0, cy + h / 2.0, h / 2.0) {
-            return Some(if i == 2 { (61.0, 214.0, 160.0) } else { (226.0, 230.0, 236.0) });
-        }
+    let on_middle = seg_dist(x, y, MIDDLE.0, MIDDLE.1) <= 0.034;
+    if on_middle || THIN.iter().any(|&(p, q)| seg_dist(x, y, p, q) <= 0.016) {
+        return Some((242.0, 244.0, 246.0));
     }
-    // Background: graphite, slightly lighter at the top.
-    let t = y.clamp(0.0, 1.0);
-    Some((34.0 - 12.0 * t, 38.0 - 13.0 * t, 46.0 - 15.0 * t))
+    Some((0.0, 0.0, 0.0))
+}
+
+fn seg_dist(x: f32, y: f32, p: (f32, f32), q: (f32, f32)) -> f32 {
+    let (dx, dy) = (q.0 - p.0, q.1 - p.1);
+    let t = (((x - p.0) * dx + (y - p.1) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+    ((x - p.0 - t * dx).powi(2) + (y - p.1 - t * dy).powi(2)).sqrt()
 }
 
 fn in_round_rect(x: f32, y: f32, x0: f32, y0: f32, x1: f32, y1: f32, r: f32) -> bool {

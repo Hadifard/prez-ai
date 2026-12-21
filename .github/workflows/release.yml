@@ -1,0 +1,69 @@
+# PREZ · https://github.com/Hadifard/prez-ai · by Hadi Sarhangi Fard (https://github.com/Hadifard)
+# Push a tag like v0.1.0 to build every platform and publish a GitHub release.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, name: prez-windows-x64, app: true }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, name: prez-linux-x64, musl: true }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, name: prez-linux-arm64, musl: true }
+          - { os: macos-14, target: aarch64-apple-darwin, name: prez-macos-arm64 }
+          - { os: macos-14, target: x86_64-apple-darwin, name: prez-macos-x64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - if: matrix.musl
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: Build CLI
+        run: cargo build --release -p prez-cli --target ${{ matrix.target }}
+      - name: Build dashboard
+        if: matrix.app
+        run: cargo build --release -p prez-app --target ${{ matrix.target }}
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $d = "target/${{ matrix.target }}/release"
+          New-Item -ItemType Directory pkg | Out-Null
+          Copy-Item "$d/prez.exe", "$d/prez-app.exe", README.md, LICENSE pkg/
+          Compress-Archive -Path pkg/* -DestinationPath "${{ matrix.name }}.zip"
+      - name: Package (Unix)
+        if: runner.os != 'Windows'
+        run: |
+          mkdir pkg && cp target/${{ matrix.target }}/release/prez README.md LICENSE pkg/
+          tar -czf ${{ matrix.name }}.tar.gz -C pkg .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ matrix.name }}.*
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Notes
+        run: |
+          f="docs/releases/${GITHUB_REF_NAME}.md"
+          if [ -f "$f" ]; then cp "$f" notes.md; else echo "PREZ ${GITHUB_REF_NAME}" > notes.md; fi
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: PREZ ${{ github.ref_name }}
+          body_path: notes.md
+          files: dist/*

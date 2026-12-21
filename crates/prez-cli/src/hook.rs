@@ -1,3 +1,8 @@
+// PREZ: token-saving output compression for AI coding agents.
+// Copyright (c) 2026 Hadi Sarhangi Fard
+// GitHub: https://github.com/Hadifard · LinkedIn: https://www.linkedin.com/in/hadi-sarhangi-fard-mech-eng
+// Project: https://github.com/Hadifard/prez-ai · SPDX-License-Identifier: MIT
+
 //! Claude Code hooks.
 //!
 //! `post` (default, PostToolUse on Bash/PowerShell): the command runs exactly as
@@ -284,30 +289,46 @@ fn skip_command(command: &str) -> bool {
     if calls_prez {
         return true;
     }
-    // The program whose output we would see: the last stage of a pipeline or chain.
-    let last = command
-        .rsplit(['|', ';', '\n'])
-        .next()
-        .unwrap_or(command)
-        .rsplit("&&")
-        .next()
-        .unwrap_or(command);
-    let prog = last
-        .split_whitespace()
-        .find(|w| !w.contains('='))
-        .unwrap_or("")
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or("")
-        .trim_end_matches(".exe")
-        .to_ascii_lowercase();
-    matches!(
-        prog.as_str(),
-        "cat" | "head" | "tail" | "type" | "more" | "less" | "bat" | "nl" | "od" | "xxd" | "hexdump" | "base64"
-            | "echo" | "printf" | "get-content" | "gc" | "jq" | "yq" | "sed" | "awk" | "cut" | "sort" | "uniq" | "wc"
-            | "pwd" | "which" | "where" | "env" | "printenv" | "date" | "sha256sum" | "md5sum" | "certutil"
-            | "select-string" | "format-hex"
-    )
+    // Any stage that prints a file (or the program whose output we would see,
+    // for echo/wc/sort and the like) means the output may hold text Claude
+    // will quote in an edit: leave it alone. A stage fed by a pipe (`x | head`)
+    // only trims another program's output, so it does not count as printing a file.
+    let mut piped = false;
+    let mut rest = command;
+    let mut stages: Vec<(&str, bool)> = Vec::new();
+    while !rest.is_empty() {
+        let cut = rest.find(['|', ';', '\n', '&']).unwrap_or(rest.len());
+        let (seg, tail) = rest.split_at(cut);
+        stages.push((seg, piped));
+        let sep: String = tail.chars().take(2).collect();
+        let step = if sep == "||" || sep == "&&" { 2 } else { tail.chars().next().map_or(0, char::len_utf8) };
+        piped = sep.starts_with('|') && sep != "||";
+        rest = &tail[step..];
+    }
+    let prog = |seg: &str| -> String {
+        seg.split_whitespace()
+            .find(|w| !w.contains('=') && !matches!(*w, "(" | "{" | "!" | "then" | "do" | "time" | "sudo"))
+            .unwrap_or("")
+            .trim_matches(['(', ')', '{', '}', '\'', '"'])
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or("")
+            .trim_end_matches(".exe")
+            .to_ascii_lowercase()
+    };
+    const FILE_PRINTERS: &[&str] = &[
+        "cat", "head", "tail", "type", "more", "less", "bat", "nl", "od", "xxd", "hexdump", "base64", "get-content", "gc",
+        "sed", "awk", "jq", "yq", "cut", "select-string", "format-hex", "tac", "strings",
+    ];
+    const SMALL: &[&str] = &[
+        "echo", "printf", "sort", "uniq", "wc", "pwd", "which", "where", "env", "printenv", "date", "sha256sum", "md5sum",
+        "certutil",
+    ];
+    if stages.iter().any(|(seg, from_pipe)| !from_pipe && FILE_PRINTERS.contains(&prog(seg).as_str())) {
+        return true;
+    }
+    let last = stages.iter().rev().map(|(s, _)| prog(s)).find(|p| !p.is_empty()).unwrap_or_default();
+    FILE_PRINTERS.contains(&last.as_str()) || SMALL.contains(&last.as_str())
 }
 
 fn label(command: &str) -> String {
@@ -386,6 +407,10 @@ mod tests {
         assert!(post_response(&bash_post("git status", "On branch main\nnothing to commit"), "'prez'").is_none());
         assert!(post_response(&bash_post("cat big.log", &noisy()), "'prez'").is_none());
         assert!(post_response(&bash_post("cargo build | head -50", &noisy()), "'prez'").is_none());
+        assert!(post_response(&bash_post("cd src && sed -n 1,80p main.py; grep -n x *.py", &noisy()), "'prez'").is_none());
+        assert!(post_response(&bash_post("cat a.rs && ls -la", &noisy()), "'prez'").is_none());
+        assert!(post_response(&bash_post("cd /x && cargo build 2>&1", &noisy()), "'prez'").is_some());
+        assert!(post_response(&bash_post("git log | grep fix && cargo build", &noisy()), "'prez'").is_some());
         assert!(post_response(&bash_post("'/x/prez' show abc", &noisy()), "'prez'").is_none());
         assert!(post_response(&bash_post("PREZ_RAW=1 cargo build", &noisy()), "'prez'").is_none());
     }

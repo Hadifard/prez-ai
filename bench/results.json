@@ -1,0 +1,844 @@
+{
+ "prez": "prez 0.1.0",
+ "rtk": "rtk 1.4.0",
+ "rows": [
+  {
+   "repo": "flask",
+   "command": "git log",
+   "cmd": "git log -20",
+   "raw": 2323,
+   "levels": {
+    "1": 1452,
+    "2": 1165,
+    "3": 703,
+    "4": 301,
+    "5": 212
+   },
+   "stages": {
+    "1": {
+     "filter": 871
+    },
+    "2": {
+     "filter": 1158
+    },
+    "3": {
+     "filter": 1620
+    },
+    "4": {
+     "budget": 459,
+     "filter": 1620
+    },
+    "5": {
+     "budget": 548,
+     "filter": 1620
+    }
+   },
+   "rtk": 1191
+  },
+  {
+   "repo": "flask",
+   "command": "git log --stat",
+   "cmd": "git log --stat -5",
+   "raw": 626,
+   "levels": {
+    "1": 422,
+    "2": 422,
+    "3": 375,
+    "4": 375,
+    "5": 235
+   },
+   "stages": {
+    "1": {
+     "filter": 204
+    },
+    "2": {
+     "filter": 204
+    },
+    "3": {
+     "filter": 251
+    },
+    "4": {
+     "filter": 251
+    },
+    "5": {
+     "budget": 197,
+     "filter": 251
+    }
+   },
+   "rtk": 626
+  },
+  {
+   "repo": "flask",
+   "command": "git show",
+   "cmd": "git show HEAD~1",
+   "raw": 774,
+   "levels": {
+    "1": 516,
+    "2": 460,
+    "3": 414,
+    "4": 414,
+    "5": 232
+   },
+   "stages": {
+    "1": {
+     "filter": 257,
+     "whitespace": 1
+    },
+    "2": {
+     "filter": 313,
+     "whitespace": 1
+    },
+    "3": {
+     "filter": 359,
+     "whitespace": 1
+    },
+    "4": {
+     "filter": 359,
+     "whitespace": 1
+    },
+    "5": {
+     "budget": 239,
+     "filter": 359,
+     "whitespace": 1
+    }
+   },
+   "rtk": 626
+  },
+  {
+   "repo": "flask",
+   "command": "git diff",
+   "cmd": "git diff HEAD~6 HEAD",
+   "raw": 2024,
+   "levels": {
+    "1": 1579,
+    "2": 774,
+    "3": 536,
+    "4": 370,
+    "5": 299
+   },
+   "stages": {
+    "1": {
+     "filter": 443,
+     "whitespace": 2
+    },
+    "2": {
+     "budget": 862,
+     "filter": 443,
+     "whitespace": 2
+    },
+    "3": {
+     "budget": 1100,
+     "filter": 443,
+     "whitespace": 2
+    },
+    "4": {
+     "budget": 1266,
+     "filter": 443,
+     "whitespace": 2
+    },
+    "5": {
+     "budget": 1336,
+     "filter": 443,
+     "whitespace": 2
+    }
+   },
+   "rtk": 1791
+  },
+  {
+   "repo": "flask",
+   "command": "grep -rn",
+   "cmd": "grep -rn 'def ' src",
+   "raw": 11942,
+   "levels": {
+    "1": 7957,
+    "2": 947,
+    "3": 703,
+    "4": 522,
+    "5": 379
+   },
+   "stages": {
+    "1": {
+     "filter": 3985
+    },
+    "2": {
+     "budget": 6583,
+     "filter": 3985,
+     "similar": 484
+    },
+    "3": {
+     "budget": 6828,
+     "filter": 3985,
+     "similar": 484
+    },
+    "4": {
+     "budget": 7009,
+     "filter": 3985,
+     "similar": 484
+    },
+    "5": {
+     "budget": 7152,
+     "filter": 3985,
+     "similar": 484
+    }
+   },
+   "rtk": 6126
+  },
+  {
+   "repo": "flask",
+   "command": "find",
+   "cmd": "find . -type f -not -path './.git/*'",
+   "raw": 3408,
+   "levels": {
+    "1": 1991,
+    "2": 766,
+    "3": 467,
+    "4": 331,
+    "5": 163
+   },
+   "stages": {
+    "1": {
+     "filter": 1417
+    },
+    "2": {
+     "budget": 1282,
+     "filter": 1417
+    },
+    "3": {
+     "budget": 1581,
+     "filter": 1417
+    },
+    "4": {
+     "budget": 1717,
+     "filter": 1417
+    },
+    "5": {
+     "budget": 1885,
+     "filter": 1417
+    }
+   },
+   "rtk": null
+  },
+  {
+   "repo": "flask",
+   "command": "ls -la",
+   "cmd": "ls -la",
+   "raw": 515,
+   "levels": {
+    "1": 184,
+    "2": 124,
+    "3": 124,
+    "4": 124,
+    "5": 124
+   },
+   "stages": {
+    "1": {
+     "filter": 331
+    },
+    "2": {
+     "filter": 391
+    },
+    "3": {
+     "filter": 391
+    },
+    "4": {
+     "filter": 391
+    },
+    "5": {
+     "filter": 391
+    }
+   },
+   "rtk": 184
+  },
+  {
+   "repo": "flask",
+   "command": "ls -laR",
+   "cmd": "ls -laR src",
+   "raw": 903,
+   "levels": {
+    "1": 363,
+    "2": 233,
+    "3": 233,
+    "4": 233,
+    "5": 233
+   },
+   "stages": {
+    "1": {
+     "filter": 540
+    },
+    "2": {
+     "filter": 670
+    },
+    "3": {
+     "filter": 670
+    },
+    "4": {
+     "filter": 670
+    },
+    "5": {
+     "filter": 670
+    }
+   },
+   "rtk": 318
+  },
+  {
+   "repo": "express",
+   "command": "git log",
+   "cmd": "git log -20",
+   "raw": 1451,
+   "levels": {
+    "1": 732,
+    "2": 735,
+    "3": 602,
+    "4": 344,
+    "5": 203
+   },
+   "stages": {
+    "1": {
+     "dedupe": 7,
+     "filter": 712
+    },
+    "2": {
+     "filter": 716
+    },
+    "3": {
+     "filter": 849
+    },
+    "4": {
+     "budget": 315,
+     "filter": 849
+    },
+    "5": {
+     "budget": 456,
+     "filter": 849
+    }
+   },
+   "rtk": 664
+  },
+  {
+   "repo": "express",
+   "command": "git log --stat",
+   "cmd": "git log --stat -5",
+   "raw": 655,
+   "levels": {
+    "1": 484,
+    "2": 484,
+    "3": 448,
+    "4": 448,
+    "5": 235
+   },
+   "stages": {
+    "1": {
+     "filter": 171
+    },
+    "2": {
+     "filter": 171
+    },
+    "3": {
+     "filter": 207
+    },
+    "4": {
+     "filter": 207
+    },
+    "5": {
+     "budget": 270,
+     "filter": 207
+    }
+   },
+   "rtk": 655
+  },
+  {
+   "repo": "express",
+   "command": "git show",
+   "cmd": "git show HEAD~1",
+   "raw": 5487,
+   "levels": {
+    "1": 5136,
+    "2": 1060,
+    "3": 826,
+    "4": 595,
+    "5": 379
+   },
+   "stages": {
+    "1": {
+     "dedupe": 168,
+     "filter": 183
+    },
+    "2": {
+     "budget": 3904,
+     "dedupe": 168,
+     "filter": 304,
+     "similar": 107
+    },
+    "3": {
+     "budget": 4074,
+     "dedupe": 168,
+     "filter": 369,
+     "similar": 107
+    },
+    "4": {
+     "budget": 4305,
+     "dedupe": 168,
+     "filter": 369,
+     "similar": 107
+    },
+    "5": {
+     "budget": 4521,
+     "dedupe": 168,
+     "filter": 369,
+     "similar": 107
+    }
+   },
+   "rtk": 4262
+  },
+  {
+   "repo": "express",
+   "command": "git diff",
+   "cmd": "git diff HEAD~6 HEAD",
+   "raw": 5752,
+   "levels": {
+    "1": 5402,
+    "2": 1063,
+    "3": 868,
+    "4": 611,
+    "5": 392
+   },
+   "stages": {
+    "1": {
+     "dedupe": 169,
+     "filter": 181
+    },
+    "2": {
+     "budget": 4293,
+     "dedupe": 168,
+     "filter": 178,
+     "similar": 107
+    },
+    "3": {
+     "budget": 4487,
+     "dedupe": 168,
+     "filter": 178,
+     "similar": 107
+    },
+    "4": {
+     "budget": 4744,
+     "dedupe": 168,
+     "filter": 178,
+     "similar": 107
+    },
+    "5": {
+     "budget": 4963,
+     "dedupe": 168,
+     "filter": 178,
+     "similar": 107
+    }
+   },
+   "rtk": 3402
+  },
+  {
+   "repo": "express",
+   "command": "grep -rn",
+   "cmd": "grep -rn 'function' lib",
+   "raw": 6423,
+   "levels": {
+    "1": 4728,
+    "2": 1183,
+    "3": 967,
+    "4": 638,
+    "5": 405
+   },
+   "stages": {
+    "1": {
+     "filter": 1695
+    },
+    "2": {
+     "budget": 3601,
+     "filter": 1696
+    },
+    "3": {
+     "budget": 3816,
+     "filter": 1696
+    },
+    "4": {
+     "budget": 4146,
+     "filter": 1696
+    },
+    "5": {
+     "budget": 4380,
+     "filter": 1695
+    }
+   },
+   "rtk": 4522
+  },
+  {
+   "repo": "express",
+   "command": "find",
+   "cmd": "find . -type f -not -path './.git/*'",
+   "raw": 3026,
+   "levels": {
+    "1": 2059,
+    "2": 989,
+    "3": 806,
+    "4": 536,
+    "5": 339
+   },
+   "stages": {
+    "1": {
+     "filter": 967
+    },
+    "2": {
+     "budget": 1127,
+     "filter": 967
+    },
+    "3": {
+     "budget": 1309,
+     "filter": 967
+    },
+    "4": {
+     "budget": 1579,
+     "filter": 967
+    },
+    "5": {
+     "budget": 1776,
+     "filter": 967
+    }
+   },
+   "rtk": null
+  },
+  {
+   "repo": "express",
+   "command": "ls -la",
+   "cmd": "ls -la",
+   "raw": 638,
+   "levels": {
+    "1": 247,
+    "2": 157,
+    "3": 157,
+    "4": 157,
+    "5": 157
+   },
+   "stages": {
+    "1": {
+     "filter": 391
+    },
+    "2": {
+     "filter": 481
+    },
+    "3": {
+     "filter": 481
+    },
+    "4": {
+     "filter": 481
+    },
+    "5": {
+     "filter": 481
+    }
+   },
+   "rtk": 241
+  },
+  {
+   "repo": "express",
+   "command": "ls -laR",
+   "cmd": "ls -laR lib",
+   "raw": 460,
+   "levels": {
+    "1": 172,
+    "2": 117,
+    "3": 117,
+    "4": 117,
+    "5": 117
+   },
+   "stages": {
+    "1": {
+     "filter": 288
+    },
+    "2": {
+     "filter": 343
+    },
+    "3": {
+     "filter": 343
+    },
+    "4": {
+     "filter": 343
+    },
+    "5": {
+     "filter": 343
+    }
+   },
+   "rtk": 153
+  },
+  {
+   "repo": "ripgrep",
+   "command": "git log",
+   "cmd": "git log -20",
+   "raw": 2341,
+   "levels": {
+    "1": 1609,
+    "2": 1151,
+    "3": 642,
+    "4": 360,
+    "5": 260
+   },
+   "stages": {
+    "1": {
+     "filter": 732
+    },
+    "2": {
+     "filter": 1190
+    },
+    "3": {
+     "filter": 1699
+    },
+    "4": {
+     "budget": 339,
+     "filter": 1699
+    },
+    "5": {
+     "budget": 438,
+     "filter": 1699
+    }
+   },
+   "rtk": 1157
+  },
+  {
+   "repo": "ripgrep",
+   "command": "git log --stat",
+   "cmd": "git log --stat -5",
+   "raw": 484,
+   "levels": {
+    "1": 315,
+    "2": 315,
+    "3": 315,
+    "4": 315,
+    "5": 240
+   },
+   "stages": {
+    "1": {
+     "filter": 169
+    },
+    "2": {
+     "filter": 169
+    },
+    "3": {
+     "filter": 169
+    },
+    "4": {
+     "filter": 169
+    },
+    "5": {
+     "budget": 132,
+     "filter": 169
+    }
+   },
+   "rtk": 484
+  },
+  {
+   "repo": "ripgrep",
+   "command": "git show",
+   "cmd": "git show HEAD~1",
+   "raw": 268,
+   "levels": {
+    "1": 191,
+    "2": 191,
+    "3": 191,
+    "4": 191,
+    "5": 191
+   },
+   "stages": {
+    "1": {
+     "filter": 76,
+     "whitespace": 1
+    },
+    "2": {
+     "filter": 76,
+     "whitespace": 1
+    },
+    "3": {
+     "filter": 76,
+     "whitespace": 1
+    },
+    "4": {
+     "filter": 76,
+     "whitespace": 1
+    },
+    "5": {
+     "filter": 76,
+     "whitespace": 1
+    }
+   },
+   "rtk": 231
+  },
+  {
+   "repo": "ripgrep",
+   "command": "git diff",
+   "cmd": "git diff HEAD~6 HEAD",
+   "raw": 2477,
+   "levels": {
+    "1": 2140,
+    "2": 1035,
+    "3": 813,
+    "4": 578,
+    "5": 369
+   },
+   "stages": {
+    "1": {
+     "filter": 337
+    },
+    "2": {
+     "budget": 1161,
+     "filter": 337
+    },
+    "3": {
+     "budget": 1383,
+     "filter": 337
+    },
+    "4": {
+     "budget": 1619,
+     "filter": 337
+    },
+    "5": {
+     "budget": 1828,
+     "filter": 337
+    }
+   },
+   "rtk": 2329
+  },
+  {
+   "repo": "ripgrep",
+   "command": "grep -rn",
+   "cmd": "grep -rn 'fn ' crates/core",
+   "raw": 34624,
+   "levels": {
+    "1": 4882,
+    "2": 797,
+    "3": 560,
+    "4": 419,
+    "5": 330
+   },
+   "stages": {
+    "1": {
+     "budget": 17419,
+     "filter": 12334,
+     "similar": 46
+    },
+    "2": {
+     "budget": 21504,
+     "filter": 12334,
+     "similar": 46
+    },
+    "3": {
+     "budget": 21741,
+     "filter": 12334,
+     "similar": 46
+    },
+    "4": {
+     "budget": 21883,
+     "filter": 12334,
+     "similar": 46
+    },
+    "5": {
+     "budget": 21972,
+     "filter": 12334,
+     "similar": 46
+    }
+   },
+   "rtk": 6212
+  },
+  {
+   "repo": "ripgrep",
+   "command": "find",
+   "cmd": "find . -type f -not -path './.git/*'",
+   "raw": 3212,
+   "levels": {
+    "1": 1662,
+    "2": 787,
+    "3": 627,
+    "4": 453,
+    "5": 273
+   },
+   "stages": {
+    "1": {
+     "filter": 1550
+    },
+    "2": {
+     "budget": 931,
+     "filter": 1550
+    },
+    "3": {
+     "budget": 1091,
+     "filter": 1551
+    },
+    "4": {
+     "budget": 1265,
+     "filter": 1551
+    },
+    "5": {
+     "budget": 1445,
+     "filter": 1551
+    }
+   },
+   "rtk": null
+  },
+  {
+   "repo": "ripgrep",
+   "command": "ls -la",
+   "cmd": "ls -la",
+   "raw": 618,
+   "levels": {
+    "1": 217,
+    "2": 142,
+    "3": 142,
+    "4": 142,
+    "5": 142
+   },
+   "stages": {
+    "1": {
+     "filter": 401
+    },
+    "2": {
+     "filter": 476
+    },
+    "3": {
+     "filter": 476
+    },
+    "4": {
+     "filter": 476
+    },
+    "5": {
+     "filter": 476
+    }
+   },
+   "rtk": 215
+  },
+  {
+   "repo": "ripgrep",
+   "command": "ls -laR",
+   "cmd": "ls -laR crates/core",
+   "raw": 928,
+   "levels": {
+    "1": 373,
+    "2": 243,
+    "3": 243,
+    "4": 243,
+    "5": 243
+   },
+   "stages": {
+    "1": {
+     "filter": 555
+    },
+    "2": {
+     "filter": 685
+    },
+    "3": {
+     "filter": 685
+    },
+    "4": {
+     "filter": 685
+    },
+    "5": {
+     "filter": 685
+    }
+   },
+   "rtk": 317
+  }
+ ]
+}

@@ -1,3 +1,9 @@
+// PREZ: token-saving output compression for AI coding agents.
+// Copyright (c) 2026 Hadi Sarhangi Fard
+// GitHub: https://github.com/Hadifard · LinkedIn: https://www.linkedin.com/in/hadi-sarhangi-fard-mech-eng
+// Project: https://github.com/Hadifard/prez-ai · SPDX-License-Identifier: MIT
+
+mod agents;
 mod hook;
 mod init;
 mod rewrite;
@@ -11,7 +17,7 @@ use std::io::{self, Read, Write};
 use std::process::{Command, ExitCode, Stdio};
 
 #[derive(Parser)]
-#[command(name = "prez", version, about = "Squeeze command output and text before it reaches an LLM")]
+#[command(name = "prez", version, about = "PREZ: compress command output and text before an AI model reads it", after_help = "By Hadi Sarhangi Fard · https://github.com/Hadifard/prez-ai · https://www.linkedin.com/in/hadi-sarhangi-fard-mech-eng")]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -58,6 +64,11 @@ enum Cmd {
         /// Also rewrite known build/test commands through `prez run`, so failing runs are compressed too.
         #[arg(long)]
         rewrite: bool,
+        /// Set up another agent instead of Claude Code: codex, gemini, cursor, copilot, windsurf
+        /// or agents (AGENTS.md). Writes a short instruction block into that agent's
+        /// instruction file in the current folder.
+        #[arg(long)]
+        agent: Option<String>,
         #[arg(long)]
         uninstall: bool,
     },
@@ -110,7 +121,17 @@ fn main() -> ExitCode {
             }
             ExitCode::SUCCESS
         }
-        Cmd::Init { project, settings, rewrite, uninstall } => {
+        Cmd::Init { agent: Some(agent), uninstall, .. } if !agent.eq_ignore_ascii_case("claude") => {
+            let dir = std::env::current_dir().unwrap_or_default();
+            match agents::install(&agent, &dir, uninstall) {
+                Ok(report) => {
+                    println!("{report}");
+                    ExitCode::SUCCESS
+                }
+                Err(e) => fail(&e),
+            }
+        }
+        Cmd::Init { project, settings, rewrite, uninstall, .. } => {
             prez_core::settings::migrate_legacy();
             let settings = settings.unwrap_or_else(|| init::default_settings_path(project));
             match init::run(&init::InitOptions { settings, rewrite, uninstall }) {
