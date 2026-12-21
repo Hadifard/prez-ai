@@ -108,7 +108,7 @@ impl Feed {
         }
         let first = stage == 1;
 
-        if first || self.last_scan.elapsed() > Duration::from_secs(3) {
+        if first || self.last_scan.elapsed() > Duration::from_secs(1) {
             self.scan_logs(first);
             self.last_scan = Instant::now();
         }

@@ -289,7 +289,7 @@ fn start_feed(proxy: EventLoopProxy<UserEvent>, reset: Arc<AtomicBool>) {
                     return;
                 }
             }
-            thread::sleep(Duration::from_millis(350));
+            thread::sleep(Duration::from_millis(200));
         }
     });
 }

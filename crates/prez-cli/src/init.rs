@@ -47,8 +47,8 @@ pub fn run(opts: &InitOptions) -> Result<String, String> {
 
     let exe = install_binary()?;
     let exe_shell = format!("'{}'", exe.to_string_lossy().replace('\\', "/"));
-    add_hook(&mut settings, "PostToolUse", "Bash|PowerShell", &format!("{exe_shell} hook post"));
-    report.push(format!("PostToolUse hook: Bash/PowerShell output is compressed ({})", exe.display()));
+    add_hook(&mut settings, "PostToolUse", "Bash|PowerShell|Grep|Read", &format!("{exe_shell} hook post"));
+    report.push(format!("PostToolUse hook: Bash/PowerShell/Grep output and log/data Reads are compressed ({})", exe.display()));
     if cfg!(windows) {
         add_hook(&mut settings, "SessionStart", "", &format!("{exe_shell} hook session"));
         report.push("SessionStart hook: starts the PREZ app if it is not running".into());
@@ -165,7 +165,7 @@ mod tests {
             "env": {"A": "1"},
             "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "rtk hook claude"}]}]}
         });
-        add_hook(&mut s, "PostToolUse", "Bash|PowerShell", "'/x/prez.exe' hook post");
+        add_hook(&mut s, "PostToolUse", "Bash|PowerShell|Grep|Read", "'/x/prez.exe' hook post");
         add_hook(&mut s, "PreToolUse", "Bash", "'/x/prez.exe' hook pre");
         assert!(has_rtk_rewrite(&s));
         assert_eq!(s["hooks"]["PreToolUse"].as_array().unwrap().len(), 2);

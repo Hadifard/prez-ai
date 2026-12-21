@@ -59,8 +59,10 @@ pub fn pre() {
 
 pub fn post_response(input: &Value, prez: &str) -> Option<Value> {
     let tool = input.get("tool_name")?.as_str()?;
-    if tool != "Bash" && tool != "PowerShell" {
-        return None;
+    match tool {
+        "Bash" | "PowerShell" => {}
+        "Grep" | "Read" => return text_tool_response(input, tool, prez),
+        _ => return None,
     }
     let command = input.pointer("/tool_input/command")?.as_str()?;
     if skip_command(command) {
@@ -118,6 +120,77 @@ pub fn post_response(input: &Value, prez: &str) -> Option<Value> {
             "updatedToolOutput": Value::Object(updated)
         }
     }))
+}
+
+/// Read keeps source files byte-exact (Claude's edits quote them); only logs
+/// and data files, where lines are not edited, are compressed.
+const READ_EXTS: &[&str] = &["log", "txt", "out", "output", "jsonl", "ndjson", "csv", "tsv", "err"];
+
+/// Grep (content mode) and Read of logs/data: the text sits in one field of
+/// the tool result, which is replaced in place.
+fn text_tool_response(input: &Value, tool: &str, prez: &str) -> Option<Value> {
+    let response = input.get("tool_response")?.as_object()?;
+    let (pointer, command, label) = if tool == "Grep" {
+        if response.get("mode").and_then(Value::as_str) != Some("content") {
+            return None;
+        }
+        let pattern = input.pointer("/tool_input/pattern").and_then(Value::as_str).unwrap_or("");
+        ("/content", "rg -n".to_string(), format!("Grep {}", short(pattern, 24)))
+    } else {
+        if response.get("type").and_then(Value::as_str) != Some("text") {
+            return None;
+        }
+        let path = response.get("file")?.get("filePath")?.as_str()?;
+        let ext = std::path::Path::new(path).extension()?.to_str()?.to_ascii_lowercase();
+        if !READ_EXTS.contains(&ext.as_str()) {
+            return None;
+        }
+        let name = std::path::Path::new(path).file_name()?.to_str()?;
+        ("/file/content", String::new(), format!("Read {}", short(name, 28)))
+    };
+    let text = Value::Object(response.clone()).pointer(pointer)?.as_str()?.to_string();
+    let before = estimate(&text);
+    if before < MIN_TOKENS {
+        return None;
+    }
+    let config = Config::load();
+    let project = input.get("cwd").and_then(Value::as_str).unwrap_or("");
+    if config.paused {
+        store::record(&label, before, before, store::Extra { source: "bypass", project, stages: &[] });
+        return None;
+    }
+    let out = compress(&text, &Options { max_tokens: config.budget(), command, level: config.level });
+    let mut new_text = out.text;
+    if out.lossy {
+        let id = store::save_blob(&text).ok()?;
+        new_text.push_str(&format!("\n[prez: shortened ~{before}→~{} tokens. Full text: {prez} show {id}]\n", out.tokens_out));
+    }
+    let after = estimate(&new_text);
+    // Small wins are not worth a changed Read/Grep result.
+    if after * 10 > before * 9 {
+        return None;
+    }
+    store::record(&label, before, after, store::Extra { source: "hook", project, stages: &out.stages });
+    let mut updated = Value::Object(response.clone());
+    *updated.pointer_mut(pointer)? = Value::String(new_text.clone());
+    if tool == "Read" {
+        // Line numbers are shown from startLine; keep the count consistent.
+        if let Some(n) = updated.pointer_mut("/file/numLines") {
+            *n = json!(new_text.lines().count());
+        }
+    } else if let Some(n) = updated.get_mut("numLines") {
+        *n = json!(new_text.lines().count());
+    }
+    Some(json!({
+        "hookSpecificOutput": {
+            "hookEventName": "PostToolUse",
+            "updatedToolOutput": updated
+        }
+    }))
+}
+
+fn short(s: &str, max: usize) -> String {
+    if s.chars().count() <= max { s.to_string() } else { format!("{}…", s.chars().take(max).collect::<String>()) }
 }
 
 pub fn pre_response(input: &Value, prez: &str) -> Option<Value> {
@@ -265,9 +338,31 @@ mod tests {
     }
 
     #[test]
+    fn post_compresses_grep_and_log_reads_only() {
+        std::env::set_var("PREZ_HOME", std::env::temp_dir().join("prez-hook-test-text"));
+        let hits: String = (0..60).map(|i| format!("src/m{}.rs:{}:        let value_{i} = compute(input, {i});\n", i / 20, i + 10)).collect();
+        let grep = json!({"tool_name": "Grep", "tool_input": {"pattern": "compute"},
+            "tool_response": {"mode": "content", "numFiles": 3, "filenames": [], "content": hits, "numLines": 60}});
+        let out = post_response(&grep, "'prez'").expect("grep compressed");
+        let c = out.pointer("/hookSpecificOutput/updatedToolOutput/content").unwrap().as_str().unwrap();
+        assert!(c.starts_with("src/m0.rs:\n  10:let value_0") && c.len() < hits.len(), "{c}");
+        assert_eq!(out.pointer("/hookSpecificOutput/updatedToolOutput/mode").unwrap(), "content");
+
+        let log: String = (0..400).map(|i| format!("2026-12-21 05:{:02} INFO worker heartbeat ok\n", i % 60)).collect();
+        let read = |path: &str| json!({"tool_name": "Read", "tool_input": {"file_path": path},
+            "tool_response": {"type": "text", "file": {"filePath": path, "content": log, "numLines": 400, "startLine": 1, "totalLines": 400}}});
+        let out = post_response(&read("C:/x/server.log"), "'prez'").expect("log compressed");
+        let c = out.pointer("/hookSpecificOutput/updatedToolOutput/file/content").unwrap().as_str().unwrap();
+        assert!(c.len() * 4 < log.len(), "{c}");
+        assert!(post_response(&read("C:/x/main.py"), "'prez'").is_none(), "source files stay exact");
+        let files = json!({"tool_name": "Grep", "tool_input": {}, "tool_response": {"mode": "files_with_matches", "filenames": ["a"]}});
+        assert!(post_response(&files, "'prez'").is_none());
+    }
+
+    #[test]
     fn post_ignores_other_tools_and_error_strings() {
         let mut v = bash_post("cargo build", &noisy());
-        v["tool_name"] = json!("Read");
+        v["tool_name"] = json!("Edit");
         assert!(post_response(&v, "'prez'").is_none());
         let mut v = bash_post("cargo build", &noisy());
         v["tool_response"] = json!("Exit code 1\nboom");

@@ -22,7 +22,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .num{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .lbl{font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--dim)}
 
-#app{height:100vh;display:grid;grid-template-rows:38px 104px minmax(0,1fr) 172px 12px;gap:8px;padding:0 8px 6px}
+#app{height:100vh;display:grid;grid-template-rows:38px 104px minmax(0,1fr) 172px;gap:8px;padding:0 8px 6px}
 
 /* header */
 header{display:flex;align-items:center;gap:14px;border-bottom:1px solid var(--line);padding:0 4px}
@@ -49,9 +49,8 @@ header{display:flex;align-items:center;gap:14px;border-bottom:1px solid var(--li
 .hook i{width:6px;height:6px;border-radius:50%;background:var(--dim2)}
 .hook.on i{background:var(--saved)} .hook.off i{background:var(--risk)}
 .hook button{color:var(--sent);text-decoration:underline;text-transform:none;letter-spacing:0}
-footer{display:flex;justify-content:center;align-items:center;font-size:10px;letter-spacing:.06em}
-footer a{color:var(--dim);cursor:pointer;display:flex;align-items:center;gap:6px}
-footer a:hover{color:var(--text)}
+#gh{color:var(--mid);cursor:pointer;display:flex;align-items:center;gap:7px;font-size:12px;letter-spacing:.05em}
+#gh:hover{color:var(--text)}
 .hint{font-size:9.5px;color:var(--dim2);letter-spacing:.04em}
 
 /* panels */
@@ -69,6 +68,9 @@ canvas{display:block}
 .kpi:last-child{border-right:0}
 .kpi .v{font-weight:300;font-size:26px;line-height:1.1;margin-top:6px;font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:-.01em;font-family:var(--sans)}
 .kpi .v.g{color:var(--saved)}
+.kpi.bump .v{animation:bump 1.1s ease-out}
+@keyframes bump{0%{text-shadow:0 0 14px rgba(70,227,157,.75)}100%{text-shadow:0 0 0 rgba(70,227,157,0)}}
+.kpi .v small{font-size:15px;color:var(--dim);font-weight:300;margin-left:5px;letter-spacing:0}
 .kpi .s{margin-top:auto;font-size:10px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kpi.hero{align-items:center;text-align:center;padding:8px 16px 8px;background:radial-gradient(ellipse at 50% 0%,rgba(70,227,157,.10),transparent 70%)}
 .kpi.hero .lbl{color:var(--mid)}
@@ -195,6 +197,8 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
       </div>
     </div>
     <div class="spacer"></div>
+    <a id="gh" title="Open on GitHub"><svg width="15" height="15" viewBox="0 0 16 16"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>github.com/Hadifard</a>
+    <div class="spacer"></div>
     <div class="hook" id="hook"><i></i><span>Hook</span></div>
     <div class="sep"></div>
     <div class="tabs" id="range">
@@ -205,12 +209,12 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
   <section class="panel kpis">
     <div class="kpi">
       <div class="lbl">Saved · this session</div>
-      <div class="v num g" id="k-ses">0</div>
+      <div class="v num g"><span id="k-ses">0</span><small id="k-ses-t"></small></div>
       <div class="s" id="k-ses-s"></div>
     </div>
     <div class="kpi">
       <div class="lbl">Saved · all time</div>
-      <div class="v num" id="k-all">0</div>
+      <div class="v num"><span id="k-all">0</span><small id="k-all-t"></small></div>
       <div class="s" id="k-all-s"></div>
     </div>
     <div class="kpi hero">
@@ -234,7 +238,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
   <section class="main">
     <div class="panel">
       <div class="ph"><span class="t">Process</span><span class="lbl" id="flowstate"></span>
-        <div class="r"><span class="hint">turn the valve handwheels to adjust</span><span class="last" id="last" hidden></span></div></div>
+        <div class="r"><span class="hint">turn the handwheel · click the bypass valve</span><span class="last" id="last" hidden></span></div></div>
       <div class="pb"><canvas id="flow" class="fill"></canvas></div>
     </div>
     <div class="panel">
@@ -264,7 +268,6 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
       <div class="pb hbars" id="b-stage"></div>
     </div>
   </section>
-  <footer><a id="gh" title="Open on GitHub"><svg width="11" height="11" viewBox="0 0 16 16"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>github.com/Hadifard</a></footer>
 </div>
 
 <div id="modal"><div class="box"><h3 id="m-title"></h3><p id="m-body"></p>
@@ -453,14 +456,14 @@ function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('s
 const shortModel = m => (m || '?').replace(/^claude-/, '').replace(/-\d{8}$/, '');
 function aggregate() {
   const now = Date.now(), from = now - S.range, N = 48, step = S.range / N;
-  const A = {from, N, step, all: 0, allN: 0, first: null, ses: 0, sesN: 0, rb: 0, ra: 0, rN: 0,
+  const A = {from, N, step, all: 0, allB: 0, sesB: 0, allN: 0, first: null, ses: 0, sesN: 0, rb: 0, ra: 0, rN: 0,
     nowB: 0, nowA: 0, nowN: 0, cmds: new Map(), stages: new Map(),
     bS: new Float64Array(N), bV: new Float64Array(N), u: {a: 0, o: 0, r: 0, w: 0}, turns: 0,
     bu: {a: new Float64Array(N), o: new Float64Array(N), r: new Float64Array(N), w: new Float64Array(N)}, flow5: {s: 0, v: 0}};
   for (const e of S.sqz) {
     const saved = Math.max(0, e.before - e.after);
-    A.all += saved; if (e.kind === 'c') { A.allN++; A.first ??= e.t; }
-    if (e.t >= S.sessionStart) { A.ses += saved; if (e.kind === 'c') A.sesN++; }
+    A.all += saved; A.allB += e.before; if (e.kind === 'c') { A.allN++; A.first ??= e.t; }
+    if (e.t >= S.sessionStart) { A.ses += saved; A.sesB += e.before; if (e.kind === 'c') A.sesN++; }
     if (now - e.t < 900e3) { A.nowB += e.before; A.nowA += e.after; if (e.kind === 'c') A.nowN++; }
     if (now - e.t < 300e3) { A.flow5.s += e.after; A.flow5.v += saved; }
     if (e.t < from) continue;
@@ -481,8 +484,16 @@ function aggregate() {
 
 // ---------------- KPIs ----------------
 const shown = {};
-function tween(id, v, f) { const c = shown[id] ?? v; const n = Math.abs(v - c) < .5 ? v : lerp(c, v, .14); shown[id] = n;
-  const el = document.getElementById(id), t = f(n); if (el.textContent !== t) el.textContent = t; }
+// Numbers roll to a new value (an odometer effect) and the cell flashes when it grows.
+const goal = {};
+function tween(id, v, f) {
+  const el = document.getElementById(id);
+  if (goal[id] !== undefined && v > goal[id] + 1e-9) { const k = el.closest('.kpi'); k.classList.remove('bump'); void k.offsetWidth; k.classList.add('bump'); }
+  goal[id] = v;
+  const c = shown[id] ?? v, d = v - c, n = Math.abs(d) < (v < 2 ? .0005 : .5) ? v : c + d * .09 + Math.sign(d) * (v < 2 ? .0002 : .4);
+  shown[id] = (d > 0 ? Math.min(n, v) : Math.max(n, v));
+  const t = f(shown[id]); if (el.textContent !== t) el.textContent = t;
+}
 function drawKpis(A) {
   // Hero: the live ratio of the last 15 minutes, else the average of the range.
   if (A.nowB > 0) {
@@ -492,8 +503,10 @@ function drawKpis(A) {
     const r = A.rs / A.rb; tween('k-now', r, v => pct(v)); $('#k-now-bar').style.width = pct(r);
     $('#k-now-s').textContent = RANGE_NAMES[S.range] + ' average';
   } else { $('#k-now').textContent = '—'; $('#k-now-bar').style.width = 0; $('#k-now-s').textContent = 'waiting for output'; }
-  tween('k-ses', A.ses, fmt); $('#k-ses-s').textContent = 'tokens since ' + hm(S.sessionStart);
-  tween('k-all', A.all, fmt); $('#k-all-s').textContent = A.first ? 'tokens since ' + day(A.first) : 'tokens';
+  tween('k-ses', A.ses, fmt); tween('k-ses-t', A.sesB, v => '/ ' + fmt(v));
+  $('#k-ses-s').textContent = 'saved / processed since ' + hm(S.sessionStart);
+  tween('k-all', A.all, fmt); tween('k-all-t', A.allB, v => '/ ' + fmt(v));
+  $('#k-all-s').textContent = A.first ? 'saved / processed since ' + day(A.first) : 'saved / processed tokens';
   const fresh = A.u.a + A.u.w;
   if (A.rs > 0 && fresh > 0) tween('k-av', A.rs / (A.rs + fresh), v => pct(v)); else $('#k-av').textContent = '—';
   tween('k-use', A.ut, cmp);
@@ -526,19 +539,21 @@ function renderLog() {
 }
 
 // ---------------- process schematic ----------------
-// Two valves carry handwheels the user can turn:
-//   FCV-101 (control valve into U-100) sets the compression level,
-//   XV-102 (bypass) opens = paused, closed = running.
-const STEP = Math.PI / 3, BYP_OPEN = Math.PI;
+// The level handwheel (HV-100) stands on the compressor; turning it sets the
+// compression level. XV-102 is a quarter-turn on/off bypass valve: lever
+// along the pipe = open = paused.
+const STEP = Math.PI / 3, BYP_OPEN = Math.PI / 2;
 const METAL = '#a7b2c0', PIPE = '#475364', INNER = '#0c1015';
 const flow = {
   P: [], t: 0, hopper: 0, act: {}, tag: [], llmPulse: 0, dash: 0,
-  wheels: [], drag: null, hover: null, rot: {lvl: STEP, byp: 0},
+  wheels: [], drag: null, press: null, hover: null, rot: {lvl: STEP, byp: 0},
   event(e) {
     const bypass = e.kind === 'b';
     const ratio = e.before ? Math.max(0, e.before - e.after) / e.before : 0;
     const n = clamp(Math.round(6 + Math.log2(e.before + 1) * 3), 8, 70);
-    for (let i = 0; i < n; i++) this.spawn(bypass ? 'b' : (Math.random() < ratio ? 'v' : 's'), i * .018 + Math.random() * .2);
+    // particles follow the valves as they are now, not as they were when the output was logged
+    const byp = !!(S.cfg && S.cfg.paused);
+    for (let i = 0; i < n; i++) this.spawn(byp ? 'b' : (Math.random() < ratio ? 'v' : 's'), i * .018 + Math.random() * .2);
     this.hopper = Math.min(1, this.hopper + .25 + Math.log10(e.before + 1) / 12);
     for (const [k] of STAGES) if ((e.stages || {})[k]) this.act[k] = 1;
     if (!bypass) this.tag.push({txt: '−' + pct(ratio), life: 0});
@@ -547,20 +562,25 @@ const flow = {
   spawn(to, delay = 0) { this.P.push({to, seg: 0, t: -delay, sp: .45 + Math.random() * .3, j: (Math.random() - .5)}); },
 };
 function geo(w, h) {
-  const ym = h * .57, tw = 50;
-  const T1 = {x: 30, y: h * .3, w: tw, h: h * .6};
-  const U = {x: w * .34, y: h * .37, w: w * .26, h: h * .4};
-  const tx = w - 30 - tw;
-  const T2 = {x: tx, y: h * .1, w: tw, h: h * .34};
-  const T3 = {x: tx, y: h * .58, w: tw, h: h * .34};
-  const ys = T2.y + T2.h * .62, yv = T3.y + T3.h * .38, tee = U.x + U.w + w * .05;
-  const yb = Math.max(48, h * .17), bx = T1.x + T1.w + w * .05, jx = tee + w * .07;
-  return {ym, T1, T2, T3, U, ys, yv, tee, yb, bx, jx,
-    v1: [(bx + U.x) / 2 + 10, ym], v2: [(bx + jx) / 2, yb],
-    inP: [[T1.x + T1.w, ym], [U.x, ym]],
-    sP: [[U.x + U.w, ym], [tee, ym], [tee, ys], [T2.x, ys]],
-    vP: [[U.x + U.w, ym], [tee, ym], [tee, yv], [T3.x, yv]],
-    bP: [[T1.x + T1.w, ym], [bx, ym], [bx, yb], [jx, yb], [jx, ys], [T2.x, ys]]};
+  const fy = floorY(h), tw = clamp(w * .045, 50, 66);
+  const U = {x: w * .34, y: h * .36, w: w * .27, h: h * .24};
+  const ym = U.y + U.h / 2, tx = w - 34 - tw;
+  const yb = Math.max(40, h * .1), yc = h * .23;
+  const T1 = {x: 34, y: h * .2, w: tw, h: fy + 3 - h * .2};
+  const T2 = {x: tx, y: yc - h * .14, w: tw, h: h * .3};
+  const T3 = {x: tx, y: fy + 3 - h * .3, w: tw, h: h * .3};
+  const yv = T3.y + T3.h / 2;
+  const t1r = T1.x + T1.w, ox = U.x + U.w * .74;
+  const bx = t1r + (U.x - t1r) * .25, jx = ox + (T2.x - ox) * .45, vx = bx + (U.x - bx) * .42;
+  const wr = clamp(h * .06, 16, 27);
+  const dr = clamp((fy - U.y - U.h - 16) / 2, 12, 30);
+  return {fy, ym, yb, yc, yv, T1, T2, T3, U, bx, jx, ox, wr, dr,
+    wh: [U.x + U.w * .3, U.y - wr - 16], v2: [vx, yb], lamp: [U.x + U.w + 30, U.y + 14], bea: [vx + 46, yb - 17],
+    dial: [U.x + U.w * .3, U.y + U.h + 8 + dr],
+    inP: [[t1r, ym], [U.x, ym]],
+    sP: [[ox, U.y], [ox, yc], [T2.x, yc]],
+    vP: [[ox, U.y + U.h], [ox, yv], [T3.x, yv]],
+    bP: [[t1r, ym], [bx, ym], [bx, yb], [jx, yb], [jx, yc], [T2.x, yc]]};
 }
 function plen(P) { let L = 0; for (let i = 1; i < P.length; i++) L += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); return L; }
 function pat(P, t) {
@@ -573,12 +593,13 @@ function pat(P, t) {
   const e = P[P.length - 1]; return [e[0], e[1], true];
 }
 function path(x, P) { x.beginPath(); P.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); }
-function pipe(x, P, active, color, speed) {
+function pipe(x, P, active, color, speed, thin) {
+  const W = thin ? [6, 3.4, 1.4] : [10, 6.5, 2];
   x.lineJoin = 'round'; x.lineCap = 'butt'; path(x, P);
-  x.strokeStyle = PIPE; x.lineWidth = 10; x.stroke();
+  x.strokeStyle = PIPE; x.lineWidth = W[0]; x.stroke();
   if (active) { x.strokeStyle = color; x.globalAlpha = .35; x.stroke(); x.globalAlpha = 1; }
-  x.strokeStyle = INNER; x.lineWidth = 6.5; x.stroke();
-  if (active) { x.setLineDash([4, 8]); x.lineDashOffset = -flow.dash * speed; x.strokeStyle = color; x.globalAlpha = .9; x.lineWidth = 2; x.stroke(); x.setLineDash([]); x.globalAlpha = 1; }
+  x.strokeStyle = INNER; x.lineWidth = W[1]; x.stroke();
+  if (active) { x.setLineDash([4, 8]); x.lineDashOffset = -flow.dash * speed; x.strokeStyle = color; x.globalAlpha = .9; x.lineWidth = W[2]; x.stroke(); x.setLineDash([]); x.globalAlpha = 1; }
 }
 function rr(x, a, b, w, h, r) { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); }
 function label(x, parts, cx, y) {
@@ -601,29 +622,124 @@ function tank(x, T, level, color, tag, v1, v2) {
   x.textAlign = 'center'; x.font = `600 12px ${MONO}`; x.fillStyle = C.text; x.fillText(v1, T.x + T.w / 2, T.y + T.h / 2);
   x.font = `10px ${MONO}`; x.fillStyle = color; x.fillText(v2, T.x + T.w / 2, T.y + T.h / 2 + 14);
 }
-function valveBody(x, cx, cy, open, color) {
-  const s = 7.5; x.beginPath(); x.moveTo(cx - s, cy - s); x.lineTo(cx + s, cy + s); x.lineTo(cx + s, cy - s); x.lineTo(cx - s, cy + s); x.closePath();
-  x.fillStyle = open ? '#0d1116' : 'rgba(239,91,91,.35)'; x.fill();
-  x.strokeStyle = open ? color : C.risk; x.lineWidth = 1.8; x.stroke();
+// Engine-room backdrop in a chunky 8-bit style: small riveted wall plates,
+// a hazard stripe, a deck floor in perspective, light falling on the middle
+// and dark edges. Drawn once per size.
+const wall = {c: null, k: ''};
+const floorY = h => Math.round(h * .86);
+function wallTex(w, h) {
+  const dpr = window.devicePixelRatio || 1, key = w + 'x' + h + '@' + dpr;
+  if (wall.k === key) return wall.c;
+  const c = document.createElement('canvas'); c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+  const x = c.getContext('2d'); x.scale(dpr, dpr);
+  const fy = floorY(h);
+  x.fillStyle = '#06080b'; x.fillRect(0, 0, w, h);
+  let seed = 11; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const PW = 44, PH = 22;
+  for (let r = 0, y = 0; y < fy; r++, y += PH) {
+    for (let px = r % 2 ? -PW / 2 : 0; px < w; px += PW) {
+      const t = rnd();
+      x.fillStyle = t < .2 ? '#10161c' : t < .5 ? '#0d1217' : '#0e1419'; x.fillRect(px + 1, y + 1, PW - 2, PH - 2);
+      x.fillStyle = '#161d25'; x.fillRect(px + 1, y + 1, PW - 2, 1); x.fillRect(px + 1, y + 1, 1, PH - 2);
+      x.fillStyle = '#080b0e'; x.fillRect(px + 1, y + PH - 2, PW - 2, 1); x.fillRect(px + PW - 2, y + 1, 1, PH - 2);
+      x.fillStyle = '#212a34'; x.fillRect(px + 4, y + 4, 2, 2); x.fillRect(px + PW - 6, y + 4, 2, 2);
+      if (t > .95) { x.fillStyle = '#080b0e'; for (let k = 0; k < 3; k++) x.fillRect(px + 10, y + 7 + k * 4, PW - 20, 2); }
+    }
+  }
+  // hazard stripe along the bottom of the wall
+  const sh = 12, sy = fy - sh;
+  x.fillStyle = '#0a0c0e'; x.fillRect(0, sy - 2, w, sh + 2);
+  x.save(); x.beginPath(); x.rect(0, sy, w, sh); x.clip(); x.fillStyle = 'rgba(224,165,38,.34)';
+  for (let i = -24; i < w + 24; i += 24) { x.beginPath(); x.moveTo(i, sy + sh); x.lineTo(i + 12, sy + sh); x.lineTo(i + 24, sy); x.lineTo(i + 12, sy); x.fill(); }
+  x.restore();
+  // deck floor in perspective
+  const fg = x.createLinearGradient(0, fy, 0, h); fg.addColorStop(0, '#0f1419'); fg.addColorStop(1, '#090c0f');
+  x.fillStyle = fg; x.fillRect(0, fy, w, h - fy);
+  x.fillStyle = '#2a333e'; x.fillRect(0, fy, w, 2);
+  const vx = w / 2, vy = fy - h * 1.1, K = 6;
+  x.strokeStyle = '#1a222b'; x.lineWidth = 1;
+  for (let k = 1; k <= K; k++) { const y = fy + (h - fy) * (k / K) ** 1.5; x.beginPath(); x.moveTo(0, y + .5); x.lineTo(w, y + .5); x.stroke(); }
+  for (let i = -30; i <= 30; i++) { const x0 = vx + i * 64; x.beginPath(); x.moveTo(x0, fy + 2); x.lineTo(vx + (x0 - vx) * (h - vy) / (fy - vy), h); x.stroke(); }
+  // light from the front, centre lit, edges dark
+  const L = x.createRadialGradient(w / 2, h * .5, 10, w / 2, h * .5, Math.max(w, h) * .55);
+  L.addColorStop(0, 'rgba(150,175,200,.10)'); L.addColorStop(1, 'rgba(150,175,200,0)'); x.fillStyle = L; x.fillRect(0, 0, w, h);
+  const V = x.createRadialGradient(w / 2, h * .5, Math.min(w, h) * .35, w / 2, h * .5, Math.max(w, h) * .72);
+  V.addColorStop(0, 'rgba(0,0,0,0)'); V.addColorStop(1, 'rgba(0,0,0,.72)'); x.fillStyle = V; x.fillRect(0, 0, w, h);
+  wall.c = c; wall.k = key; return c;
 }
+// 0 = green … 1 = red, as 'r,g,b'.
+function lampRgb(t) {
+  const hue = 145 * (1 - clamp(t, 0, 1)), s = .78, l = .56, k = n => (n + hue / 30) % 12, a = s * Math.min(l, 1 - l);
+  const f = n => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1))));
+  return `${f(0)},${f(8)},${f(4)}`;
+}
+// Caged wall lamp; rgb as 'r,g,b'.
+function lamp(x, cx, cy, on, rgb) {
+  x.fillStyle = '#2c3641'; x.fillRect(cx - 9, cy - 13, 18, 4); x.fillRect(cx - 2, cy - 10, 4, 3);
+  if (on) { const g = x.createRadialGradient(cx, cy, 2, cx, cy, 36); g.addColorStop(0, `rgba(${rgb},.42)`); g.addColorStop(1, `rgba(${rgb},0)`);
+    x.fillStyle = g; x.beginPath(); x.arc(cx, cy, 36, 0, 7); x.fill(); }
+  x.beginPath(); x.arc(cx, cy, 6.5, 0, 7); x.fillStyle = on ? `rgb(${rgb})` : '#1c242c'; x.fill();
+  if (on) { x.beginPath(); x.arc(cx - 2, cy - 2, 2, 0, 7); x.fillStyle = 'rgba(255,255,255,.7)'; x.fill(); }
+  x.strokeStyle = '#5d6773'; x.lineWidth = 1.3; x.beginPath(); x.arc(cx, cy, 8.5, 0, 7);
+  x.moveTo(cx - 8.5, cy); x.lineTo(cx + 8.5, cy); x.moveTo(cx, cy - 8.5); x.lineTo(cx, cy + 8.5); x.stroke();
+}
+// Rotating mine alarm beacon: dark when off, sweeping amber flashes when on.
+function beacon(x, cx, cy, on, t) {
+  const a = t * 5.5, flash = Math.max(0, Math.cos(a)) ** 3;
+  if (on) {
+    const g = x.createRadialGradient(cx, cy, 3, cx, cy, 64);
+    g.addColorStop(0, `rgba(255,128,32,${.25 + .45 * flash})`); g.addColorStop(1, 'rgba(255,128,32,0)');
+    x.fillStyle = g; x.beginPath(); x.arc(cx, cy, 64, 0, 7); x.fill();
+    for (const s of [0, Math.PI]) { const b = a + s; x.beginPath(); x.moveTo(cx, cy - 2); x.arc(cx, cy - 2, 78, b - .2, b + .2); x.closePath();
+      x.fillStyle = 'rgba(255,150,50,.11)'; x.fill(); }
+  }
+  x.fillStyle = '#2c3641'; x.fillRect(cx - 11, cy + 6, 22, 5); x.fillRect(cx - 8, cy + 3, 16, 3);
+  x.beginPath(); x.moveTo(cx - 8, cy + 3); x.lineTo(cx - 8, cy - 3); x.arc(cx, cy - 3, 8, Math.PI, 0); x.lineTo(cx + 8, cy + 3); x.closePath();
+  x.fillStyle = on ? `rgb(255,${105 + Math.round(70 * flash)},${25 + Math.round(40 * flash)})` : '#3b2a1a'; x.fill();
+  if (on) { const hx = cx + Math.sin(a) * 5; x.fillStyle = 'rgba(255,240,200,.85)'; x.fillRect(hx - 1.5, cy - 9, 3, 10); }
+  x.strokeStyle = '#5d6773'; x.lineWidth = 1.1; x.beginPath();
+  for (const dx of [-4, 0, 4]) { x.moveTo(cx + dx, cy + 3); x.lineTo(cx + dx, cy - 9 + Math.abs(dx) * .4); } x.stroke();
+}
+// Quarter-turn ball valve, side view: ang 0 = lever across the pipe (closed), π/2 = along it (open).
+function ballValve(x, cx, cy, ang, live) {
+  const open = ang > BYP_OPEN / 2, col = open ? C.warn : METAL, s = 7;
+  if (live) { x.beginPath(); x.arc(cx, cy - 6, 22, 0, 7); x.fillStyle = col; x.globalAlpha = .08; x.fill(); x.globalAlpha = 1; }
+  x.fillStyle = '#6b7685'; x.fillRect(cx - s - 6, cy - s - 1, 3, 2 * s + 2); x.fillRect(cx + s + 3, cy - s - 1, 3, 2 * s + 2);
+  x.beginPath(); x.moveTo(cx - s - 3, cy - s); x.lineTo(cx, cy); x.lineTo(cx - s - 3, cy + s); x.closePath();
+  x.moveTo(cx + s + 3, cy - s); x.lineTo(cx, cy); x.lineTo(cx + s + 3, cy + s); x.closePath();
+  x.fillStyle = open ? 'rgba(224,165,38,.32)' : '#141a21'; x.fill(); x.strokeStyle = col; x.lineWidth = 1.6; x.stroke();
+  x.beginPath(); x.arc(cx, cy, 3.6, 0, 7); x.fillStyle = open ? C.warn : '#d3dae3'; x.fill();
+  x.fillStyle = METAL; x.fillRect(cx - 1.5, cy - 12, 3, 9);
+  const px = cx, py = cy - 12, L = 19, la = -Math.PI / 2 + ang;
+  const ex = px + Math.cos(la) * L, ey = py + Math.sin(la) * L * (open ? 1 : .55);
+  x.lineCap = 'round'; x.strokeStyle = C.risk; x.lineWidth = 3.2; x.beginPath(); x.moveTo(px, py); x.lineTo(ex, ey); x.stroke();
+  x.lineWidth = 5; x.beginPath(); x.moveTo(px + (ex - px) * .65, py + (ey - py) * .65); x.lineTo(ex, ey); x.stroke(); x.lineCap = 'butt';
+  x.beginPath(); x.arc(px, py, 2.6, 0, 7); x.fillStyle = '#d3dae3'; x.fill();
+}
+// Oil-and-gas style handwheel: knurled cast rim, five spokes, hex hub and a spinner knob.
 function handwheel(x, id, cx, cy, r, ang, color, live) {
   x.save(); x.translate(cx, cy);
   if (id === 'lvl' && S.cfg) {
     S.cfg.levels.forEach((l, i) => { const a = -Math.PI / 2 + i * STEP;
-      x.beginPath(); x.moveTo(Math.cos(a) * (r + 4), Math.sin(a) * (r + 4)); x.lineTo(Math.cos(a) * (r + 8), Math.sin(a) * (r + 8));
-      x.strokeStyle = zoneColor(l.n); x.globalAlpha = l.n === S.cfg.level ? 1 : .45; x.lineWidth = 2.2; x.stroke(); });
+      x.beginPath(); x.moveTo(Math.cos(a) * (r + 7), Math.sin(a) * (r + 7)); x.lineTo(Math.cos(a) * (r + 12), Math.sin(a) * (r + 12));
+      x.strokeStyle = zoneColor(l.n); x.globalAlpha = l.n === S.cfg.level ? 1 : .45; x.lineWidth = 2.6; x.stroke(); });
     x.globalAlpha = 1;
   }
-  if (live) { x.beginPath(); x.arc(0, 0, r + 12, 0, Math.PI * 2); x.fillStyle = color; x.globalAlpha = .07; x.fill(); x.globalAlpha = 1; }
+  if (live) { x.beginPath(); x.arc(0, 0, r + 15, 0, Math.PI * 2); x.fillStyle = color; x.globalAlpha = .08; x.fill(); x.globalAlpha = 1; }
   x.rotate(ang);
-  const rim = live ? color : METAL;
-  for (let k = 0; k < 3; k++) { const a = k * Math.PI * 2 / 3 - Math.PI / 2;
-    x.beginPath(); x.moveTo(Math.cos(a) * 3, Math.sin(a) * 3); x.lineTo(Math.cos(a) * (r - 1), Math.sin(a) * (r - 1));
-    x.strokeStyle = rim; x.globalAlpha = .75; x.lineWidth = 1.8; x.stroke(); }
-  x.globalAlpha = 1;
-  x.beginPath(); x.arc(0, 0, r, 0, Math.PI * 2); x.strokeStyle = rim; x.lineWidth = 3; x.stroke();
-  x.beginPath(); x.arc(0, 0, 3.4, 0, Math.PI * 2); x.fillStyle = '#d3dae3'; x.fill();
-  x.beginPath(); x.arc(0, -r, 3, 0, Math.PI * 2); x.fillStyle = color; x.fill(); x.strokeStyle = INNER; x.lineWidth = 1; x.stroke();
+  const rim = live ? color : '#c4453b';
+  for (let k = 0; k < 5; k++) { const a = k * Math.PI * 2 / 5 - Math.PI / 2;
+    x.beginPath(); x.moveTo(Math.cos(a) * 5, Math.sin(a) * 5); x.lineTo(Math.cos(a) * (r - 2), Math.sin(a) * (r - 2));
+    x.strokeStyle = '#0b0e12'; x.lineWidth = 5; x.stroke(); x.strokeStyle = rim; x.lineWidth = 3; x.stroke(); }
+  x.beginPath(); x.arc(0, 0, r, 0, Math.PI * 2); x.strokeStyle = '#0b0e12'; x.lineWidth = 7; x.stroke();
+  x.strokeStyle = rim; x.lineWidth = 5; x.stroke();
+  x.fillStyle = rim;
+  for (let k = 0; k < 14; k++) { const a = k * Math.PI * 2 / 14; x.beginPath(); x.arc(Math.cos(a) * (r + 2.6), Math.sin(a) * (r + 2.6), 1.7, 0, Math.PI * 2); x.fill(); }
+  x.beginPath(); x.arc(0, 0, r - 1.5, 0, Math.PI * 2); x.strokeStyle = 'rgba(255,255,255,.22)'; x.lineWidth = 1; x.stroke();
+  x.beginPath(); for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; x.lineTo(Math.cos(a) * 6, Math.sin(a) * 6); } x.closePath();
+  x.fillStyle = '#b9c2cd'; x.fill(); x.strokeStyle = '#0b0e12'; x.lineWidth = 1; x.stroke();
+  x.beginPath(); x.arc(0, 0, 2.2, 0, Math.PI * 2); x.fillStyle = '#3d4654'; x.fill();
+  x.beginPath(); x.arc(0, -r, 4.2, 0, Math.PI * 2); x.fillStyle = color; x.fill(); x.strokeStyle = '#0b0e12'; x.lineWidth = 1.2; x.stroke();
   x.restore();
 }
 function instrument(x, cx, cy, tag, num, reading, color) {
@@ -646,16 +762,24 @@ function drawFlow(dt, A) {
   const {x, w, h} = fit($('#flow')), G = geo(w, h), paused = !!(S.cfg && S.cfg.paused);
   flow.t += dt; flow.dash += dt * 22;
   x.clearRect(0, 0, w, h);
-  x.strokeStyle = 'rgba(255,255,255,.028)'; x.lineWidth = 1;
-  for (let i = 20; i < w; i += 20) { x.beginPath(); x.moveTo(i + .5, 0); x.lineTo(i + .5, h); x.stroke(); }
-  for (let i = 20; i < h; i += 20) { x.beginPath(); x.moveTo(0, i + .5); x.lineTo(w, i + .5); x.stroke(); }
+  x.drawImage(wallTex(w, h), 0, 0, w, h);
+
+  // wall lights: green while compressing, alarm beacon while bypassed
+  // the lamp shifts from green (level 1) to red (highest level), following HV-100 even while it is turned
+  const nL = S.cfg ? S.cfg.levels.length : 5, turned = S.cfg ? clamp(flow.rot.lvl / STEP, 0, nL - 1) / (nL - 1) : .25;
+  lamp(x, G.lamp[0], G.lamp[1], !paused, lampRgb(turned));
+  beacon(x, G.bea[0], G.bea[1], paused, flow.t);
 
   const rate = A && A.rb > 0 ? A.rs / A.rb : 0;
   const busy = S.sqz.length && Date.now() - S.sqz[S.sqz.length - 1].t < 8000, spd = busy ? 2.2 : 1;
-  pipe(x, G.bP, paused, C.raw, spd);
-  pipe(x, G.inP, !paused, C.raw, spd);
-  pipe(x, G.sP, !paused, C.sent, spd);
-  pipe(x, G.vP, !paused, C.saved, spd);
+  // Pipes follow the valves: with XV-102 open everything goes TK-101 → bypass → TK-201
+  // and the compressor lines are dead; closed, the bypass is dead. Lines without
+  // flow are drawn first so the shared stretches show the live flow on top.
+  const lines = [[G.bP, paused, C.raw, true], [G.inP, !paused, C.raw], [G.sP, !paused, C.sent], [G.vP, !paused, C.saved]];
+  for (const live of [false, true]) for (const [P, on, col, thin] of lines) if (on === live) pipe(x, P, on, col, spd, thin);
+  // A valve change stops whatever was travelling on the lines that just closed.
+  if (flow.wasPaused !== paused) { flow.P = flow.P.filter(p => (p.to === 'b') === paused); flow.wasPaused = paused; }
+  x.fillStyle = PIPE; for (const [tx, ty] of [[G.bx, G.ym], [G.jx, G.yc]]) { x.beginPath(); x.arc(tx, ty, 5.5, 0, 7); x.fill(); }
   if (S.sqz.length && Math.random() < (busy ? 6 : 1.4) * dt) flow.spawn(paused ? 'b' : (Math.random() < rate ? 'v' : 's'));
 
   // compression unit
@@ -678,28 +802,25 @@ function drawFlow(dt, A) {
   if (paused) { x.fillStyle = 'rgba(11,13,16,.62)'; x.fillRect(U.x + 2, U.y + 21, U.w - 4, U.h - 23);
     x.textAlign = 'center'; x.font = `600 10.5px ${MONO}`; x.fillStyle = C.warn; x.fillText('BYPASS ACTIVE', U.x + U.w / 2, U.y + U.h / 2 + 10); }
 
-  // valves with handwheels
+  // HV-100 level handwheel on the compressor, XV-102 on/off bypass valve
   const lvl = S.cfg ? S.cfg.level : 2, Lc = S.cfg ? zoneColor(lvl) : C.saved;
   const ease = (id, target) => { if (!flow.drag || flow.drag.id !== id) flow.rot[id] += (target - flow.rot[id]) * Math.min(1, dt * 9); };
   ease('lvl', (lvl - 1) * STEP); ease('byp', paused ? BYP_OPEN : 0);
-  const W1 = {id: 'lvl', x: G.v1[0], y: G.ym - 36, r: 15}, W2 = {id: 'byp', x: G.v2[0], y: G.yb - 30, r: 13};
-  flow.wheels = [W1, W2];
-  for (const [W, vy] of [[W1, G.ym], [W2, G.yb]]) {
-    x.beginPath(); x.moveTo(W.x, W.y + 3); x.lineTo(W.x, vy - 7); x.strokeStyle = METAL; x.lineWidth = 2; x.stroke();
-    x.fillStyle = '#6b7685'; x.fillRect(W.x - 5, vy - 11, 10, 3);
-  }
-  valveBody(x, G.v1[0], G.ym, !paused, C.saved);
-  valveBody(x, G.v2[0], G.yb, paused, C.warn);
+  const W1 = {id: 'lvl', x: G.wh[0], y: G.wh[1], r: G.wr}, V2 = {id: 'byp', x: G.v2[0], y: G.yb - 6, r: 14};
+  flow.wheels = [W1, V2];
+  x.strokeStyle = METAL; x.lineWidth = 3.4; x.beginPath(); x.moveTo(W1.x, W1.y); x.lineTo(W1.x, U.y - 8); x.stroke();
+  x.fillStyle = '#3d4654'; x.fillRect(W1.x - 7, U.y - 13, 14, 5); x.fillStyle = '#6b7685'; x.fillRect(W1.x - 12, U.y - 8, 24, 8);
   const live = id => flow.hover === id || (flow.drag && flow.drag.id === id);
   handwheel(x, 'lvl', W1.x, W1.y, W1.r, flow.rot.lvl, Lc, live('lvl'));
-  handwheel(x, 'byp', W2.x, W2.y, W2.r, flow.rot.byp, C.warn, live('byp'));
+  ballValve(x, G.v2[0], G.yb, flow.rot.byp, live('byp'));
   if (S.cfg) {
     const shownLvl = flow.drag && flow.drag.id === 'lvl' ? clamp(Math.round(flow.rot.lvl / STEP) + 1, 1, 5) : lvl;
-    const L = levelInfo(shownLvl);
-    label(x, [['FCV-101 ', C.dim], [`L${L.n} ${L.name.toUpperCase()}`, zoneColor(L.n)]], G.v1[0], G.ym + 24);
-    if (live('lvl')) label(x, [[`${fmt(L.budget)} tok / output`, C.mid]], G.v1[0], G.ym + 37);
-    const bOpen = flow.drag && flow.drag.id === 'byp' ? flow.rot.byp > BYP_OPEN / 2 : paused;
-    label(x, [['XV-102 ', C.dim], [bOpen ? 'OPEN · PAUSED' : 'CLOSED', bOpen ? C.warn : C.mid]], G.v2[0], G.yb + 22);
+    const L = levelInfo(shownLvl), lx = W1.x + W1.r + 18;
+    x.textAlign = 'left'; x.font = `600 9.5px ${MONO}`;
+    x.fillStyle = C.dim; x.fillText('HV-100', lx, W1.y - 2);
+    x.fillStyle = zoneColor(L.n); x.fillText(`L${L.n} ${L.name.toUpperCase()}`, lx, W1.y + 10);
+    if (live('lvl')) { x.fillStyle = C.mid; x.fillText(`${fmt(L.budget)} tok / output`, lx, W1.y + 22); }
+    label(x, [['XV-102 ', C.dim], [paused ? 'OPEN · BYPASS' : 'CLOSED', paused ? C.warn : C.mid]], G.v2[0], G.yb + 22);
   }
 
   // particles
@@ -716,18 +837,20 @@ function drawFlow(dt, A) {
     }
     const [px, py, horiz] = pat(pth, p.t);
     x.fillStyle = col;
-    if (horiz) x.fillRect(px - 3.5, py - 1 + p.j * 2, 7, 2); else x.fillRect(px - 1 + p.j * 2, py - 3.5, 2, 7);
+    const k = p.to === 'b' ? .6 : 1;
+    if (horiz) x.fillRect(px - 3.5 * k, py - 1 + p.j * 2 * k, 7 * k, 2); else x.fillRect(px - 1 + p.j * 2 * k, py - 3.5 * k, 2, 7 * k);
   }
   flow.hopper = Math.max(0, flow.hopper - dt * .12);
 
   // instruments
   const f = A ? A.flow5 : {s: 0, v: 0};
-  instrument(x, (G.tee + G.T2.x) / 2 + 16, G.ys, 'FT', '201', cmp(f.s / 5) + '/min', C.sent);
-  instrument(x, (G.tee + G.T3.x) / 2 + 16, G.yv, 'FT', '301', cmp(f.v / 5) + '/min', C.saved);
-  const dr = clamp((h - U.y - U.h - 18) / 2, 12, 28);
-  dial(x, U.x + U.w / 2, U.y + U.h + 8 + dr, dr, rate);
+  instrument(x, G.jx + (G.T2.x - G.jx) * .3, G.yc, 'FT', '201', cmp(f.s / 5) + '/min', C.sent);
+  instrument(x, G.ox + (G.T3.x - G.ox) * .35, G.yv, 'FT', '301', (paused ? '0' : cmp(f.v / 5)) + '/min', C.saved);
+  dial(x, G.dial[0], G.dial[1], G.dr, rate);
 
-  // tanks
+  // tanks (shadows on the deck for the ones standing on it)
+  x.fillStyle = 'rgba(0,0,0,.55)';
+  for (const T of [G.T1, G.T3]) { x.beginPath(); x.ellipse(T.x + T.w / 2, G.fy + 5, T.w * .75, 5, 0, 0, 7); x.fill(); }
   const rb = A ? A.rb : 0;
   tank(x, G.T1, Math.max(flow.hopper, rb ? .08 : 0), C.raw, 'TK-101 RAW', cmp(rb), RANGE_NAMES[S.range]);
   flow.llmPulse = Math.max(0, flow.llmPulse - dt);
@@ -738,44 +861,49 @@ function drawFlow(dt, A) {
   for (let i = flow.tag.length - 1; i >= 0; i--) {
     const g = flow.tag[i]; g.life += dt; if (g.life > 2.6) { flow.tag.splice(i, 1); continue; }
     x.globalAlpha = g.life > 1.8 ? (2.6 - g.life) / .8 : 1;
-    x.textAlign = 'left'; x.font = `600 12px ${MONO}`; x.fillStyle = C.saved; x.fillText(g.txt, G.tee + 10, G.ym - 8 - g.life * 8);
+    x.textAlign = 'left'; x.font = `600 12px ${MONO}`; x.fillStyle = C.saved; x.fillText(g.txt, G.ox + 12, U.y - 8 - g.life * 8);
   }
   x.globalAlpha = 1;
 }
 
-// handwheel interaction: drag to turn, or scroll over a wheel
+// HV-100: drag to turn, or scroll over it. XV-102: click to open/close the bypass.
 (() => {
   const cv = $('#flow');
   const at = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-  const wheelAt = e => { const [px, py] = at(e); return flow.wheels.find(w => Math.hypot(px - w.x, py - w.y) <= w.r + 9); };
+  const hitAt = e => { const [px, py] = at(e); return flow.wheels.find(w => Math.hypot(px - w.x, py - w.y) <= w.r + 9); };
   const angle = (e, d) => { const [px, py] = at(e); return Math.atan2(py - d.cy, px - d.cx); };
+  const cursor = w => w ? (w.id === 'byp' ? 'pointer' : 'grab') : '';
   cv.addEventListener('pointerdown', e => {
-    const w = wheelAt(e); if (!w || !S.cfg) return;
-    cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing';
-    flow.drag = {id: w.id, cx: w.x, cy: w.y}; flow.drag.last = angle(e, flow.drag); e.preventDefault();
+    const w = hitAt(e); if (!w || !S.cfg) return;
+    cv.setPointerCapture(e.pointerId); e.preventDefault();
+    if (w.id === 'byp') { flow.press = 'byp'; return; }
+    cv.style.cursor = 'grabbing';
+    flow.drag = {id: w.id, cx: w.x, cy: w.y}; flow.drag.last = angle(e, flow.drag);
   });
   cv.addEventListener('pointermove', e => {
     const d = flow.drag;
     if (d) {
       const a = angle(e, d); let da = a - d.last; d.last = a;
       if (da > Math.PI) da -= Math.PI * 2; else if (da < -Math.PI) da += Math.PI * 2;
-      const max = d.id === 'lvl' ? (S.cfg.levels.length - 1) * STEP : BYP_OPEN;
-      flow.rot[d.id] = clamp(flow.rot[d.id] + da, 0, max);
+      flow.rot.lvl = clamp(flow.rot.lvl + da, 0, (S.cfg.levels.length - 1) * STEP);
       return;
     }
-    const w = wheelAt(e); flow.hover = w ? w.id : null; cv.style.cursor = w ? 'grab' : '';
+    const w = hitAt(e); flow.hover = w ? w.id : null; cv.style.cursor = cursor(w);
   });
-  const release = () => {
+  const release = e => {
+    if (flow.press === 'byp') {
+      flow.press = null; const w = hitAt(e);
+      if (w && w.id === 'byp' && S.cfg) send({t: S.cfg.paused ? 'run' : 'pause'});
+      return;
+    }
     const d = flow.drag; if (!d) return; flow.drag = null; cv.style.cursor = flow.hover ? 'grab' : '';
-    if (d.id === 'lvl') { const v = clamp(Math.round(flow.rot.lvl / STEP) + 1, 1, S.cfg.levels.length); if (v !== S.cfg.level) applyLevel(v); }
-    else { const open = flow.rot.byp > BYP_OPEN / 2; if (open !== S.cfg.paused) send({t: open ? 'pause' : 'run'}); }
+    const v = clamp(Math.round(flow.rot.lvl / STEP) + 1, 1, S.cfg.levels.length); if (v !== S.cfg.level) applyLevel(v);
   };
   cv.addEventListener('pointerup', release);
-  cv.addEventListener('pointercancel', release);
+  cv.addEventListener('pointercancel', () => { flow.press = null; flow.drag = null; });
   cv.addEventListener('pointerleave', () => { if (!flow.drag) { flow.hover = null; cv.style.cursor = ''; } });
   cv.addEventListener('wheel', e => {
-    // Scrolling turns only the level wheel; the bypass needs a deliberate drag.
-    const w = wheelAt(e); if (!w || w.id !== 'lvl' || !S.cfg) return; e.preventDefault();
+    const w = hitAt(e); if (!w || w.id !== 'lvl' || !S.cfg) return; e.preventDefault();
     const v = clamp(S.cfg.level + (e.deltaY < 0 ? 1 : -1), 1, S.cfg.levels.length); if (v !== S.cfg.level) applyLevel(v);
   }, {passive: false});
 })();
@@ -862,7 +990,7 @@ function drawShares(A) {
 let last = performance.now(), lastAgg = 0, lastTip = 0;
 function loop(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
-  if (S.dirty || now - lastAgg > 2000) {
+  if (S.dirty || now - lastAgg > 500) {
     S.A = aggregate(); lastAgg = now; S.dirty = false;
     if (S.visible) { drawSav(S.A); drawUse(S.A); drawShares(S.A); }
   }
