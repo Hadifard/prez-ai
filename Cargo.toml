@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/sqz-core", "crates/sqz-cli", "crates/sqz-studio"]
+members = ["crates/prez-core", "crates/prez-cli", "crates/prez-app"]
 
 [workspace.package]
 version = "0.1.0"

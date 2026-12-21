@@ -4,7 +4,7 @@
 //! estimate. It is closer than bytes/4 on code, logs and non-Latin text
 //! (bytes/4 badly undercounts Persian/Arabic, whose letters take 2 bytes
 //! each but often cost close to a token per letter or two).
-//! `sqz calibrate` (planned) will tune the weights against the API.
+//! `prez calibrate` (planned) will tune the weights against the API.
 
 /// Estimated tokens for `s`.
 pub fn estimate(s: &str) -> usize {

@@ -4,13 +4,14 @@ mod rewrite;
 mod store;
 
 use clap::{Parser, Subcommand};
-use sqz_core::{compress, estimate, Options};
+use prez_core::settings::Config;
+use prez_core::{compress, estimate, Options};
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
 use std::process::{Command, ExitCode, Stdio};
 
 #[derive(Parser)]
-#[command(name = "sqz", version, about = "Squeeze command output and text before it reaches an LLM")]
+#[command(name = "prez", version, about = "Squeeze command output and text before it reaches an LLM")]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -21,8 +22,9 @@ enum Cmd {
     /// Run a command and print its compressed output (exit code is preserved).
     Run {
         /// Token budget for stdout (stderr gets half).
-        #[arg(long, default_value_t = 2500)]
-        max_tokens: usize,
+        /// Token budget (default: from the compression level in PREZ settings).
+        #[arg(long)]
+        max_tokens: Option<usize>,
         /// The command and its arguments.
         #[arg(trailing_var_arg = true, allow_hyphen_values = true, required = true)]
         command: Vec<String>,
@@ -30,14 +32,15 @@ enum Cmd {
     /// Compress a file, or stdin, and print the result.
     Compress {
         file: Option<String>,
-        #[arg(long, default_value_t = 2500)]
-        max_tokens: usize,
+        /// Token budget (default: from the compression level in PREZ settings).
+        #[arg(long)]
+        max_tokens: Option<usize>,
     },
     /// Print the full output that a compressed result refers to.
     Show { id: String },
     /// Estimate the tokens in a file, or stdin.
     Count { file: Option<String> },
-    /// Show how many tokens sqz has saved.
+    /// Show how many tokens prez has saved.
     Gain,
     /// Claude Code hook entry points (called by Claude Code, not by hand).
     Hook {
@@ -52,7 +55,7 @@ enum Cmd {
         /// Use this settings file.
         #[arg(long)]
         settings: Option<std::path::PathBuf>,
-        /// Also rewrite known build/test commands through `sqz run`, so failing runs are compressed too.
+        /// Also rewrite known build/test commands through `prez run`, so failing runs are compressed too.
         #[arg(long)]
         rewrite: bool,
         #[arg(long)]
@@ -65,6 +68,7 @@ fn main() -> ExitCode {
         Cmd::Run { max_tokens, command } => run(&command, max_tokens),
         Cmd::Compress { file, max_tokens } => match read_input(file.as_deref()) {
             Ok(text) => {
+                let max_tokens = max_tokens.unwrap_or_else(|| Config::load().budget());
                 let out = compress(&text, &Options { max_tokens });
                 let mut body = out.text;
                 if out.lossy {
@@ -103,6 +107,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Cmd::Init { project, settings, rewrite, uninstall } => {
+            prez_core::settings::migrate_legacy();
             let settings = settings.unwrap_or_else(|| init::default_settings_path(project));
             match init::run(&init::InitOptions { settings, rewrite, uninstall }) {
                 Ok(report) => {
@@ -115,17 +120,24 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(command: &[String], max_tokens: usize) -> ExitCode {
+fn run(command: &[String], max_tokens: Option<usize>) -> ExitCode {
+    let config = Config::load();
+    let max_tokens = max_tokens.unwrap_or_else(|| config.budget());
     let output = match spawn(command) {
         Ok(o) => o,
         Err(e) => {
-            eprintln!("sqz: could not run `{}`: {e}", command[0]);
+            eprintln!("prez: could not run `{}`: {e}", command[0]);
             return ExitCode::from(127);
         }
     };
     let stdout_raw = String::from_utf8_lossy(&output.stdout);
     let stderr_raw = String::from_utf8_lossy(&output.stderr);
 
+    if config.paused {
+        let _ = io::stdout().write_all(&output.stdout);
+        let _ = io::stderr().write_all(&output.stderr);
+        return exit_code(&output.status);
+    }
     let out = compress(&stdout_raw, &Options { max_tokens });
     let err = compress(&stderr_raw, &Options { max_tokens: (max_tokens / 2).max(200) });
 
@@ -150,7 +162,11 @@ fn run(command: &[String], max_tokens: usize) -> ExitCode {
     let _ = io::stderr().write_all(err.text.as_bytes());
     let _ = io::stdout().flush();
 
-    match output.status.code() {
+    exit_code(&output.status)
+}
+
+fn exit_code(status: &std::process::ExitStatus) -> ExitCode {
+    match status.code() {
         Some(0) => ExitCode::SUCCESS,
         Some(c) => ExitCode::from(c.clamp(1, 255) as u8),
         None => ExitCode::from(1),
@@ -183,7 +199,7 @@ fn label_of(command: &[String]) -> String {
 }
 
 fn note(before: usize, after: usize, id: &str) -> String {
-    format!("\n[sqz: ~{before}→~{after} tokens; full output: sqz show {id}]\n")
+    format!("\n[prez: ~{before}→~{after} tokens; full output: prez show {id}]\n")
 }
 
 fn read_input(file: Option<&str>) -> io::Result<String> {
@@ -203,7 +219,7 @@ fn read_input(file: Option<&str>) -> io::Result<String> {
 fn gain() {
     let records = store::records();
     if records.is_empty() {
-        println!("No data yet. Run commands through `sqz run -- <cmd>`.");
+        println!("No data yet. Run commands through `prez run -- <cmd>`.");
         return;
     }
     let before: usize = records.iter().map(|r| r.before).sum();
@@ -238,6 +254,6 @@ fn truncate(s: &str, n: usize) -> String {
 }
 
 fn fail(msg: &str) -> ExitCode {
-    eprintln!("sqz: {msg}");
+    eprintln!("prez: {msg}");
     ExitCode::from(1)
 }

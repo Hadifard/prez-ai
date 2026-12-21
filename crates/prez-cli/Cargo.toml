@@ -1,14 +1,15 @@
 [package]
-name = "sqz-studio"
+name = "prez-cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [[bin]]
-name = "sqz-studio"
+name = "prez"
 path = "src/main.rs"
 
 [dependencies]
+prez-core = { path = "../prez-core" }
+clap.workspace = true
+serde.workspace = true
 serde_json.workspace = true
-tao = "0.38"
-wry = "0.58"

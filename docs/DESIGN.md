@@ -1,6 +1,6 @@
-# sqz — طرح معماری (پیش‌نویس ۱)
+# prez — طرح معماری (پیش‌نویس ۱)
 
-> نام کاری: **sqz** (squeeze). قابل تغییر است.
+> نام کاری: **prez** (squeeze). قابل تغییر است.
 > هدف: کم کردن توکنِ ورودی و خروجی مدل‌هایی مثل Claude، هم در کار با کد (Claude Code) و هم در چت.
 
 ## ۱. RTK چه می‌کند و کجا جا برای بهتر شدن دارد
@@ -8,13 +8,13 @@
 RTK (v1.4.0، Rust، Apache-2.0 برای CLI؛ engine و proxy با BUSL-1.1) یک hook در Claude Code نصب می‌کند که
 `git status` را به `rtk git status` بازنویسی می‌کند و خروجی را با فیلترهای دست‌نوشته برای ۱۰۰+ دستور کوتاه می‌کند.
 
-| محدودیت RTK | پاسخ sqz |
+| محدودیت RTK | پاسخ prez |
 |---|---|
 | فقط دستورات شناخته‌شده خوب فشرده می‌شوند؛ بقیه تقریباً خام رد می‌شوند | **فیلتر عمومی** برای هر خروجی: حذف ANSI و progress bar، تجمیع خطوط تکراری، خوشه‌بندی لاگ با الگو (template mining)، تا کردن stack trace |
 | Read/Grep/Glob داخلی دست‌نخورده می‌مانند | **سرور MCP خواندن هوشمند کد**: outline فایل، خواندن یک symbol، جستجوی گروه‌بندی‌شده |
 | شمارش توکن = bytes/4 | تخمین‌گر کالیبره‌شده برای Claude + کالیبراسیون اختیاری با API `count_tokens` |
 | تمرکز روی خروجی دستور؛ چت تقریباً پوشش ندارد | ابزارهای چت: فشرده‌سازی متن/لاگ چسبانده‌شده، output style کم‌حرف، لاغرسازی CLAUDE.md |
-| بریدن خروجی = از دست رفتن اطلاعات | **ذخیره کامل محتوا با هش** (`sqz show <id>`) — هر چیزی که بریده شد قابل بازیابی است |
+| بریدن خروجی = از دست رفتن اطلاعات | **ذخیره کامل محتوا با هش** (`prez show <id>`) — هر چیزی که بریده شد قابل بازیابی است |
 
 > قانون مجوز: هیچ کدی از `engine/` و `proxy/` RTK (BUSL) کپی نمی‌شود. همه چیز از صفر نوشته می‌شود.
 
@@ -30,15 +30,15 @@ RTK (v1.4.0، Rust، Apache-2.0 برای CLI؛ engine و proxy با BUSL-1.1) ی
 
 ```
 crates/
-  sqz-core/      موتور فشرده‌سازی: pipeline از مرحله‌ها (stages)
-  sqz-filters/   فیلترهای مخصوص دستور: git, cargo, npm/pnpm, pytest, jest/vitest, go, tsc, eslint, ruff, docker, kubectl, ls/tree, grep/rg
-  sqz-code/      تحلیل کد با tree-sitter: outline, symbol, skeleton
-  sqz-tokens/    شمارش توکن و کالیبراسیون
-  sqz-store/     SQLite: آمار، و ذخیره محتوای کامل (content-addressed)
-  sqz-cli/       فایل اجرایی sqz (hook، MCP server، دستورات)
+  prez-core/      موتور فشرده‌سازی: pipeline از مرحله‌ها (stages)
+  prez-filters/   فیلترهای مخصوص دستور: git, cargo, npm/pnpm, pytest, jest/vitest, go, tsc, eslint, ruff, docker, kubectl, ls/tree, grep/rg
+  prez-code/      تحلیل کد با tree-sitter: outline, symbol, skeleton
+  prez-tokens/    شمارش توکن و کالیبراسیون
+  prez-store/     SQLite: آمار، و ذخیره محتوای کامل (content-addressed)
+  prez-cli/       فایل اجرایی prez (hook، MCP server، دستورات)
 ```
 
-### ۳.۱ موتور فشرده‌سازی (sqz-core)
+### ۳.۱ موتور فشرده‌سازی (prez-core)
 
 هر خروجی از زنجیره‌ای از stageها رد می‌شود:
 
@@ -52,10 +52,10 @@ crates/
 
 ### ۳.۲ اتصال به Claude Code
 
-- **PostToolUse روی Bash/PowerShell (پیش‌فرض، پیاده شده)**: دستور دقیقاً همان‌طور که Claude نوشته اجرا می‌شود؛ sqz فقط خروجی‌ای را که Claude می‌خواند با `updatedToolOutput` جایگزین می‌کند. روی قوانین permission اثری ندارد و برای هر دستوری (حتی pipe) کار می‌کند. محدودیت: دستوری که با exit code غیر صفر تمام شود در Claude Code «failure» حساب می‌شود و خروجی‌اش در PostToolUse قابل جایگزینی نیست.
-- **PreToolUse روی Bash (اختیاری، `sqz init --rewrite`)**: دستورهای build/test شناخته‌شده با `updatedInput` به `sqz run -- <cmd>` بازنویسی می‌شوند تا خروجی اجراهای ناموفق هم فشرده شود. هزینه: Claude Code قوانین permission را روی دستور بازنویسی‌شده می‌سنجد. pipe، redirect، subshell، heredoc و دستورهای تعاملی یا طولانی هرگز بازنویسی نمی‌شوند.
+- **PostToolUse روی Bash/PowerShell (پیش‌فرض، پیاده شده)**: دستور دقیقاً همان‌طور که Claude نوشته اجرا می‌شود؛ prez فقط خروجی‌ای را که Claude می‌خواند با `updatedToolOutput` جایگزین می‌کند. روی قوانین permission اثری ندارد و برای هر دستوری (حتی pipe) کار می‌کند. محدودیت: دستوری که با exit code غیر صفر تمام شود در Claude Code «failure» حساب می‌شود و خروجی‌اش در PostToolUse قابل جایگزینی نیست.
+- **PreToolUse روی Bash (اختیاری، `prez init --rewrite`)**: دستورهای build/test شناخته‌شده با `updatedInput` به `prez run -- <cmd>` بازنویسی می‌شوند تا خروجی اجراهای ناموفق هم فشرده شود. هزینه: Claude Code قوانین permission را روی دستور بازنویسی‌شده می‌سنجد. pipe، redirect، subshell، heredoc و دستورهای تعاملی یا طولانی هرگز بازنویسی نمی‌شوند.
 - hookها fail-open هستند: هر خطا = خروجی اصلی به Claude می‌رسد. خروجی‌های زیر ۲۵۰ توکن و دستورهایی که محتوای دقیق فایل را چاپ می‌کنند (`cat`، `head`، `jq`، ...) دست‌نخورده می‌مانند. سربار اندازه‌گیری‌شده: حدود ۲۰-۳۰ms برای خروجی ۷۰KB.
-- **سرور MCP** (`sqz mcp`) با ابزارهای:
+- **سرور MCP** (`prez mcp`) با ابزارهای:
   - `outline(path)` — امضای کلاس‌ها/توابع با شماره خط (معمولاً ۸۰-۹۵٪ کوچک‌تر از کل فایل)
   - `read_symbol(path, name)` — فقط بدنه یک تابع/کلاس
   - `search(pattern)` — نتایج گروه‌بندی‌شده بر اساس فایل، با سقف
@@ -65,32 +65,42 @@ crates/
 
 ### ۳.۳ صرفه‌جویی در چت
 
-- `sqz compress <file|stdin>` — فشرده کردن لاگ/خروجی/متن قبل از چسباندن در هر چت (claude.ai، API، هر مدلی).
-- `sqz lint-context` — بررسی CLAUDE.md و فایل‌های memory: خطوط تکراری، دستورات بلند، بخش‌هایی که هر جلسه توکن مصرف می‌کنند؛ گزارش هزینه هر بخش به توکن.
+- `prez compress <file|stdin>` — فشرده کردن لاگ/خروجی/متن قبل از چسباندن در هر چت (claude.ai، API، هر مدلی).
+- `prez lint-context` — بررسی CLAUDE.md و فایل‌های memory: خطوط تکراری، دستورات بلند، بخش‌هایی که هر جلسه توکن مصرف می‌کنند؛ گزارش هزینه هر بخش به توکن.
 - output style «کم‌حرف» برای Claude Code (کاهش توکن خروجی بدون حذف کد، مسیر و خطا).
 - (فاز بعد) proxy محلی برای API: حذف داده تکراری در درخواست‌ها با حفظ prompt cache.
 
-### ۳.۴ آمار (sqz gain)
+### ۳.۴ آمار (prez gain)
 
 - SQLite محلی: دستور، توکن قبل/بعد، زمان، پروژه.
-- `sqz gain` (خلاصه، روزانه، بر اساس دستور)، `sqz discover` (دستوراتی که زیاد اجرا شده‌اند ولی فیلتر ندارند).
+- `prez gain` (خلاصه، روزانه، بر اساس دستور)، `prez discover` (دستوراتی که زیاد اجرا شده‌اند ولی فیلتر ندارند).
 - بدون telemetry. هیچ داده‌ای از سیستم خارج نمی‌شود.
 
 ### ۳.۵ شمارش توکن
 
 tokenizer دقیق Claude به صورت آفلاین منتشر نشده. پس:
 - تخمین‌گر محلی کالیبره‌شده بر اساس نوع محتوا (کد، انگلیسی، فارسی/یونیکد، JSON) — دقیق‌تر از bytes/4، مخصوصاً برای متن فارسی.
-- `sqz calibrate` (اختیاری، با کلید API خود کاربر): نمونه‌ها را با endpoint `count_tokens` می‌سنجد و ضرایب را تنظیم می‌کند.
+- `prez calibrate` (اختیاری، با کلید API خود کاربر): نمونه‌ها را با endpoint `count_tokens` می‌سنجد و ضرایب را تنظیم می‌کند.
 
 ## ۴. مراحل ساخت
 
 | فاز | محتوا | معیار پایان |
 |---|---|---|
 | ۰ | نصب Rust، workspace، CI، fixtures | `cargo test` سبز |
-| ۱ | sqz-core + فیلتر عمومی + `sqz run` + store | کاهش ≥۴۰٪ روی fixtureهای عمومی، هرگز بدتر |
+| ۱ | prez-core + فیلتر عمومی + `prez run` + store | کاهش ≥۴۰٪ روی fixtureهای عمومی، هرگز بدتر |
 | ۲ | فیلترهای git/cargo/pytest/jest/vitest/npm/tsc/eslint/ruff/grep/ls | هر فیلتر ≥۶۰٪ روی fixture واقعی |
-| ۳ | hook برای Claude Code + `sqz init` | نصب یک‌دستوری، تست با Claude Code واقعی |
-| ۴ | sqz-code (tree-sitter: Rust, Python, TS/JS, Go) + سرور MCP | outline ≥۸۰٪ کوچک‌تر از فایل |
-| ۵ | sqz-tokens + `gain`/`discover` | گزارش قابل اعتماد |
+| ۳ | hook برای Claude Code + `prez init` | نصب یک‌دستوری، تست با Claude Code واقعی |
+| ۴ | prez-code (tree-sitter: Rust, Python, TS/JS, Go) + سرور MCP | outline ≥۸۰٪ کوچک‌تر از فایل |
+| ۵ | prez-tokens + `gain`/`discover` | گزارش قابل اعتماد |
 | ۶ | ابزارهای چت: `compress`, `lint-context`, output style | |
 | ۷ | benchmark مقایسه‌ای با RTK روی یک مجموعه خروجی ثابت | جدول منتشرشده در README |
+
+## ۵. برنامه PREZ (داشبورد)
+
+![PREZ](prez.jpg)
+
+- `prez-app --install`: نصب در `%USERPROFILE%\.prez\bin`، اتصال hook به Claude Code، میانبر Desktop و Start، اجرای خودکار در پس‌زمینه هنگام ورود به ویندوز.
+- با باز شدن Claude (`claude.exe`) پنجره خودش باز می‌شود. بستن پنجره برنامه را به system tray می‌برد. خروج فقط از منوی آیکن tray.
+- Run / Pause: در حالت Pause خروجی بدون تغییر به Claude می‌رسد (bypass) ولی ثبت می‌شود.
+- Reset: بعد از تأیید، `stats.jsonl` به `stats-archive-*.jsonl` منتقل و شمارنده‌ها صفر می‌شوند.
+- سطح فشرده‌سازی (`config.json`): ۱ Minimal (8000) · ۲ Balanced (2500، پیشنهادی) · ۳ Firm (1500) · ۴ Aggressive (800) · ۵ Maximum (400). سطوح ۱ تا ۳ محدوده امن‌اند. بالاتر از آن ممکن است کیفیت پاسخ Claude را پایین بیاورد.

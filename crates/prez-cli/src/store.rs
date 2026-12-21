@@ -5,26 +5,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
-use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub fn home() -> PathBuf {
-    if let Some(dir) = std::env::var_os("SQZ_HOME") {
-        return PathBuf::from(dir);
-    }
-    // On Windows: %USERPROFILE%\.sqz (like ~/.cargo). Not %LOCALAPPDATA%, which
-    // packaged apps (such as the Claude desktop app) redirect to a private copy.
-    if cfg!(windows) {
-        if let Some(dir) = std::env::var_os("USERPROFILE") {
-            return PathBuf::from(dir).join(".sqz");
-        }
-    }
-    if let Some(dir) = std::env::var_os("XDG_DATA_HOME") {
-        return PathBuf::from(dir).join("sqz");
-    }
-    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).unwrap_or_default();
-    PathBuf::from(home).join(".local").join("share").join("sqz")
-}
+pub use prez_core::settings::home;
 
 /// Save `content` and return its id.
 pub fn save_blob(content: &str) -> std::io::Result<String> {

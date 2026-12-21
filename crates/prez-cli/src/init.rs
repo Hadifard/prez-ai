@@ -1,10 +1,10 @@
-//! `sqz init`: install or remove the Claude Code hooks.
+//! `prez init`: install or remove the Claude Code hooks.
 //!
-//! - Copies this binary to `<sqz home>/bin/` so the hook keeps working when
+//! - Copies this binary to `<prez home>/bin/` so the hook keeps working when
 //!   the build folder changes.
 //! - Edits the chosen settings.json in place, keeping every other key and
-//!   their order, after writing a `.sqz-backup` copy.
-//! - Idempotent: earlier sqz entries are replaced, never duplicated.
+//!   their order, after writing a `.prez-backup` copy.
+//! - Idempotent: earlier prez entries are replaced, never duplicated.
 
 use crate::store;
 use serde_json::{json, Map, Value};
@@ -36,12 +36,12 @@ pub fn run(opts: &InitOptions) -> Result<String, String> {
         return Err(format!("{} is not a JSON object", opts.settings.display()));
     }
 
-    let removed = remove_sqz_hooks(&mut settings);
+    let removed = remove_prez_hooks(&mut settings);
     let mut report = Vec::new();
 
     if opts.uninstall {
         write_settings(&opts.settings, &settings)?;
-        report.push(format!("Removed {removed} sqz hook(s) from {}", opts.settings.display()));
+        report.push(format!("Removed {removed} prez hook(s) from {}", opts.settings.display()));
         return Ok(report.join("\n"));
     }
 
@@ -51,13 +51,13 @@ pub fn run(opts: &InitOptions) -> Result<String, String> {
     report.push(format!("PostToolUse hook: Bash/PowerShell output is compressed ({})", exe.display()));
     if opts.rewrite {
         add_hook(&mut settings, "PreToolUse", "Bash", &format!("{exe_shell} hook pre"));
-        report.push("PreToolUse hook: known build/test commands are run through `sqz run` (permission rules see the rewritten command)".into());
+        report.push("PreToolUse hook: known build/test commands are run through `prez run` (permission rules see the rewritten command)".into());
     }
     write_settings(&opts.settings, &settings)?;
     report.push(format!("Settings: {}", opts.settings.display()));
 
     if has_rtk_rewrite(&settings) {
-        report.push("Note: an RTK PreToolUse hook is also installed. Both can run: sqz leaves RTK's short outputs alone.".into());
+        report.push("Note: an RTK PreToolUse hook is also installed. Both can run: prez leaves RTK's short outputs alone.".into());
     }
     report.push("Restart Claude Code for the hooks to take effect.".into());
     Ok(report.join("\n"))
@@ -67,7 +67,7 @@ fn install_binary() -> Result<PathBuf, String> {
     let src = std::env::current_exe().map_err(|e| e.to_string())?;
     let dir = store::home().join("bin");
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let dst = dir.join(if cfg!(windows) { "sqz.exe" } else { "sqz" });
+    let dst = dir.join(if cfg!(windows) { "prez.exe" } else { "prez" });
     if same_file(&src, &dst) {
         return Ok(dst);
     }
@@ -93,20 +93,21 @@ fn write_settings(path: &Path, settings: &Value) -> Result<(), String> {
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
     if path.exists() {
-        let backup = PathBuf::from(format!("{}.sqz-backup", path.display()));
+        let backup = PathBuf::from(format!("{}.prez-backup", path.display()));
         fs::copy(path, &backup).map_err(|e| format!("backup {}: {e}", backup.display()))?;
     }
     let text = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())? + "\n";
     fs::write(path, text).map_err(|e| format!("write {}: {e}", path.display()))
 }
 
-fn is_sqz_command(cmd: &str) -> bool {
-    cmd.contains("sqz") && (cmd.contains(" hook post") || cmd.contains(" hook pre"))
+fn is_prez_command(cmd: &str) -> bool {
+    // Also removes hooks installed under the old name (sqz).
+    (cmd.contains("prez") || cmd.contains("sqz")) && (cmd.contains(" hook post") || cmd.contains(" hook pre"))
 }
 
-/// Remove every hook entry whose command is a sqz hook; drop groups and
+/// Remove every hook entry whose command is a prez hook; drop groups and
 /// events left empty. Returns how many were removed.
-fn remove_sqz_hooks(settings: &mut Value) -> usize {
+fn remove_prez_hooks(settings: &mut Value) -> usize {
     let Some(hooks) = settings.get_mut("hooks").and_then(Value::as_object_mut) else { return 0 };
     let mut removed = 0;
     for groups in hooks.values_mut() {
@@ -114,7 +115,7 @@ fn remove_sqz_hooks(settings: &mut Value) -> usize {
         for group in groups.iter_mut() {
             if let Some(list) = group.get_mut("hooks").and_then(Value::as_array_mut) {
                 let before = list.len();
-                list.retain(|h| !h.get("command").and_then(Value::as_str).is_some_and(is_sqz_command));
+                list.retain(|h| !h.get("command").and_then(Value::as_str).is_some_and(is_prez_command));
                 removed += before - list.len();
             }
         }
@@ -160,12 +161,12 @@ mod tests {
             "env": {"A": "1"},
             "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "rtk hook claude"}]}]}
         });
-        add_hook(&mut s, "PostToolUse", "Bash|PowerShell", "'/x/sqz.exe' hook post");
-        add_hook(&mut s, "PreToolUse", "Bash", "'/x/sqz.exe' hook pre");
+        add_hook(&mut s, "PostToolUse", "Bash|PowerShell", "'/x/prez.exe' hook post");
+        add_hook(&mut s, "PreToolUse", "Bash", "'/x/prez.exe' hook pre");
         assert!(has_rtk_rewrite(&s));
         assert_eq!(s["hooks"]["PreToolUse"].as_array().unwrap().len(), 2);
 
-        assert_eq!(remove_sqz_hooks(&mut s), 2);
+        assert_eq!(remove_prez_hooks(&mut s), 2);
         assert_eq!(s["hooks"]["PreToolUse"][0]["hooks"][0]["command"], "rtk hook claude");
         assert!(s["hooks"].get("PostToolUse").is_none());
         assert_eq!(s["env"]["A"], "1");
@@ -174,8 +175,8 @@ mod tests {
     #[test]
     fn remove_drops_empty_hooks_key() {
         let mut s = json!({});
-        add_hook(&mut s, "PostToolUse", "Bash", "'/x/sqz' hook post");
-        remove_sqz_hooks(&mut s);
+        add_hook(&mut s, "PostToolUse", "Bash", "'/x/prez' hook post");
+        remove_prez_hooks(&mut s);
         assert_eq!(s, json!({}));
     }
 }

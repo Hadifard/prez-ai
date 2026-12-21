@@ -1,0 +1,812 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PREZ</title>
+<script>
+window.addEventListener('error', function (e) { try { window.ipc.postMessage(JSON.stringify({t: 'jserr', m: 'early: ' + e.message + ' @' + e.lineno + ':' + e.colno})); } catch (_) {} });
+</script>
+<style>
+:root{
+  --bg:#0b0d10; --panel:#0f1216; --panel2:#12161b; --line:#1d222a; --line2:#2a313b; --line3:#3a424e;
+  --text:#d5dae1; --mid:#9aa3ae; --dim:#6b7480; --dim2:#4a525d;
+  --raw:#d4a53c; --sent:#5b9dff; --saved:#3ecf8e; --warn:#e0a526; --risk:#ef5b5b;
+  --u-in:#5b9dff; --u-cw:#8f7cf0; --u-cr:#34404f; --u-out:#d98e5f;
+  --mono:"Cascadia Mono","Cascadia Code",Consolas,"Courier New",monospace;
+  --sans:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font:11px/1.4 var(--sans);overflow:hidden;-webkit-font-smoothing:antialiased;user-select:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.lbl{font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--dim)}
+
+#app{height:100vh;display:grid;grid-template-rows:38px 84px minmax(0,1fr) 186px;gap:8px;padding:0 8px 8px}
+
+/* header */
+header{display:flex;align-items:center;gap:14px;border-bottom:1px solid var(--line);padding:0 4px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:600;letter-spacing:.24em;font-size:12px}
+.brand svg{display:block}
+.brand small{font-family:var(--mono);font-weight:400;letter-spacing:0;color:var(--dim2);font-size:10px}
+.sep{width:1px;height:18px;background:var(--line2)}
+.state{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:10px;letter-spacing:.08em;color:var(--saved)}
+.state i{width:6px;height:6px;border-radius:50%;background:currentColor;box-shadow:0 0 0 3px rgba(62,207,142,.12)}
+.state.paused{color:var(--warn)} .state.paused i{box-shadow:0 0 0 3px rgba(224,165,38,.12)}
+.grp{display:flex;border:1px solid var(--line2);border-radius:3px;overflow:hidden}
+.grp button{height:24px;padding:0 10px;display:flex;align-items:center;gap:6px;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--mid);border-right:1px solid var(--line2)}
+.grp button:last-child{border-right:0}
+.grp button:hover{background:var(--panel2);color:var(--text)}
+.grp button.on{background:#17201c;color:var(--saved)}
+.grp button.on.p{background:#201b10;color:var(--warn)}
+.grp button svg{display:block}
+.lvlbtn{height:24px;border:1px solid var(--line2);border-radius:3px;display:flex;align-items:center;gap:8px;padding:0 9px;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--mid)}
+.lvlbtn:hover,.lvlbtn.open{border-color:var(--line3);color:var(--text)}
+.lvlbtn b{font-weight:600;color:var(--text);letter-spacing:.04em}
+.meter{display:flex;gap:2px}
+.meter i{width:4px;height:9px;background:var(--line2)}
+.spacer{flex:1}
+.hook{display:flex;align-items:center;gap:6px;font-size:10px;letter-spacing:.08em;color:var(--dim);text-transform:uppercase}
+.hook i{width:6px;height:6px;border-radius:50%;background:var(--dim2)}
+.hook.on i{background:var(--saved)} .hook.off i{background:var(--risk)}
+.hook button{color:var(--sent);text-decoration:underline;text-transform:none;letter-spacing:0}
+.up{font-family:var(--mono);font-size:10px;color:var(--dim)}
+.up b{color:var(--mid);font-weight:400}
+
+/* panels */
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:4px;position:relative;min-height:0;min-width:0;display:flex;flex-direction:column}
+.ph{height:28px;flex:none;display:flex;align-items:center;gap:10px;padding:0 10px;border-bottom:1px solid var(--line)}
+.ph .t{font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--mid);font-weight:600}
+.ph .r{margin-left:auto;display:flex;align-items:center;gap:10px}
+.pb{flex:1;min-height:0;position:relative}
+canvas{display:block}
+.fill{position:absolute;inset:0;width:100%;height:100%}
+
+/* KPI strip */
+.kpis{display:grid;grid-template-columns:1.25fr 1.25fr 1fr 1fr 1.25fr;padding:0}
+.kpi{padding:11px 14px 10px;border-right:1px solid var(--line);display:flex;flex-direction:column;min-width:0}
+.kpi:last-child{border-right:0}
+.kpi .v{font-family:var(--sans);font-weight:300;font-size:25px;line-height:1.15;margin-top:3px;font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:-.01em}
+.kpi.hero .v{font-size:29px;color:var(--saved)}
+.kpi .v small{font-size:11px;color:var(--dim);margin-left:4px;font-weight:400}
+.kpi .s{margin-top:auto;font-size:10px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi .s b{color:var(--mid);font-weight:400}
+.bar{height:3px;background:var(--line);border-radius:2px;overflow:hidden;display:flex;margin:5px 0 4px}
+.bar i{display:block;height:100%;transition:width .8s}
+
+/* main */
+.main{display:grid;grid-template-columns:minmax(0,1fr) 410px;gap:8px;min-height:0}
+.last{font-family:var(--mono);font-size:10px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:560px}
+.last b{color:var(--text);font-weight:400} .last .g{color:var(--saved)}
+.tabs{display:flex;gap:0;border:1px solid var(--line2);border-radius:3px;overflow:hidden}
+.tabs button{height:18px;padding:0 8px;font-size:9.5px;letter-spacing:.08em;color:var(--dim);border-right:1px solid var(--line2)}
+.tabs button:last-child{border-right:0}
+.tabs button.on{background:var(--panel2);color:var(--text)}
+
+/* log */
+.log{overflow:hidden;font-family:var(--mono);font-size:10.5px}
+.lrow{display:grid;grid-template-columns:58px 34px minmax(0,1fr) 54px 54px 50px;gap:6px;align-items:center;height:21px;padding:0 10px;border-bottom:1px solid #151a20;color:var(--mid)}
+.lrow.h{color:var(--dim2);font-size:9px;letter-spacing:.1em;height:20px;background:var(--panel)}
+.lrow .d{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
+.lrow .d em{font-style:normal;color:var(--dim)}
+.lrow .n{text-align:right}
+.lrow.new{animation:flash 1.6s ease-out}
+@keyframes flash{from{background:rgba(62,207,142,.10)}to{background:transparent}}
+.src{font-size:9px;letter-spacing:.06em;padding:0 4px;border:1px solid;border-radius:2px;text-align:center;line-height:13px}
+.src.c{color:var(--saved);border-color:rgba(62,207,142,.35)}
+.src.l{color:var(--u-cw);border-color:rgba(143,124,240,.35)}
+.src.b{color:var(--warn);border-color:rgba(224,165,38,.35)}
+.g{color:var(--saved)}
+.empty{color:var(--dim2);text-align:center;padding:26px 10px;font-family:var(--sans);font-size:11px}
+
+/* bottom */
+.bottom{display:grid;grid-template-columns:1.25fr 1.25fr 1fr 1fr;gap:8px;min-height:0}
+.legend{display:flex;gap:10px;font-size:9.5px;color:var(--dim)}
+.legend span{display:flex;align-items:center;gap:5px;cursor:pointer}
+.legend span.off{opacity:.35}
+.legend i{width:8px;height:2px;display:block}
+.hbars{padding:8px 12px;display:flex;flex-direction:column;gap:7px;overflow:hidden}
+.hb .top{display:flex;justify-content:space-between;font-size:10.5px;margin-bottom:3px}
+.hb .top span:first-child{color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:62%}
+.hb .top span:last-child{font-family:var(--mono);color:var(--dim);font-size:10px}
+.hb .tr{height:3px;background:var(--line);border-radius:2px;overflow:hidden}
+.hb .tr i{display:block;height:100%;width:0;transition:width .9s cubic-bezier(.2,.8,.2,1)}
+
+/* popover + modal */
+.pop{position:absolute;z-index:40;top:34px;width:380px;background:#11151a;border:1px solid var(--line3);border-radius:4px;box-shadow:0 16px 40px rgba(0,0,0,.55);padding:14px 16px 14px;display:none}
+.pop.show{display:block}
+.pop h4{font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--mid);font-weight:600;margin-bottom:22px;display:flex;justify-content:space-between}
+.pop h4 span{color:var(--dim);font-weight:400;letter-spacing:.04em;text-transform:none}
+.sl{position:relative;height:34px;margin:0 9px}
+.zones{position:absolute;left:0;right:0;top:12px;height:4px;display:flex;border-radius:2px;overflow:hidden}
+.zones i{display:block;height:100%}
+.zone-label{position:absolute;top:-14px;font-size:9px;letter-spacing:.1em;color:var(--saved)}
+.zone-label.w{color:var(--warn)} .zone-label.r{color:var(--risk)}
+.stops{position:absolute;left:0;right:0;top:8px;height:12px}
+.stops b{position:absolute;width:1px;height:12px;background:var(--line3);transform:translateX(-.5px)}
+.rec{position:absolute;top:-1px;transform:translateX(-50%);font-size:8.5px;letter-spacing:.1em;color:var(--text);font-family:var(--mono)}
+input[type=range]{position:absolute;left:-9px;right:-9px;width:calc(100% + 18px);top:4px;height:20px;background:transparent;-webkit-appearance:none;appearance:none;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:20px;background:transparent}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:18px;margin-top:1px;border-radius:2px;background:#e8ecf1;border:1px solid #0b0d10;box-shadow:0 0 0 1px var(--line3)}
+.names{display:flex;justify-content:space-between;margin:2px -9px 0;font-size:9.5px;color:var(--dim)}
+.names span{width:60px;text-align:center}
+.names span.sel{color:var(--text)}
+.info{margin-top:12px;border-top:1px solid var(--line);padding-top:10px;display:grid;grid-template-columns:1fr auto;row-gap:4px;font-size:10.5px;color:var(--dim)}
+.info b{font-family:var(--mono);font-weight:400;color:var(--text);text-align:right}
+.warnbox{display:none;margin-top:10px;border:1px solid rgba(224,165,38,.35);background:rgba(224,165,38,.06);border-radius:3px;padding:8px 10px;font-size:10.5px;color:#e6c37a;line-height:1.5}
+.warnbox.r{border-color:rgba(239,91,91,.4);background:rgba(239,91,91,.06);color:#f0a0a0}
+.warnbox.show{display:block}
+.acts{display:flex;gap:6px;justify-content:flex-end;margin-top:12px}
+.btn{height:24px;padding:0 12px;border:1px solid var(--line3);border-radius:3px;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--mid)}
+.btn:hover{color:var(--text);border-color:#4a5360}
+.btn.pri{background:#e8ecf1;color:#0b0d10;border-color:#e8ecf1;font-weight:600}
+.btn.dng{background:var(--risk);border-color:var(--risk);color:#fff;font-weight:600}
+.btn.wrn{background:var(--warn);border-color:var(--warn);color:#1a1405;font-weight:600}
+.btn.ghost{border-color:transparent;margin-right:auto;padding-left:0;text-transform:none;letter-spacing:0;color:var(--sent)}
+#modal{position:fixed;inset:0;background:rgba(5,6,8,.62);z-index:60;display:none;align-items:center;justify-content:center}
+#modal.show{display:flex}
+#modal .box{width:400px;background:#11151a;border:1px solid var(--line3);border-radius:4px;padding:18px 18px 14px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+#modal h3{font-size:12px;font-weight:600;letter-spacing:.02em;margin-bottom:8px;display:flex;align-items:center;gap:8px}
+#modal p{font-size:11px;color:var(--mid);line-height:1.6}
+#tip{position:fixed;pointer-events:none;z-index:50;background:#11151a;border:1px solid var(--line3);border-radius:3px;padding:7px 9px;font-family:var(--mono);font-size:10px;line-height:1.7;opacity:0;transition:opacity .12s;min-width:150px}
+#toast{position:fixed;bottom:16px;left:50%;transform:translate(-50%,20px);opacity:0;transition:.3s;background:#11151a;border:1px solid var(--line3);padding:8px 14px;border-radius:3px;font-size:11px;z-index:70}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand">
+      <svg width="18" height="18" viewBox="0 0 18 18"><rect x="0.5" y="0.5" width="17" height="17" rx="3" fill="#1b2027" stroke="#2f3742"/><rect x="3.5" y="4.5" width="11" height="1.6" rx=".8" fill="#e2e6ec"/><rect x="5" y="8.2" width="8" height="1.6" rx=".8" fill="#e2e6ec"/><rect x="6.8" y="11.9" width="4.4" height="1.6" rx=".8" fill="#3ecf8e"/></svg>
+      PREZ <small id="ver">0.2</small>
+    </div>
+    <div class="sep"></div>
+    <div class="state" id="state"><i></i><span>RUNNING</span></div>
+    <div class="grp" id="transport">
+      <button id="b-run" title="Resume compression"><svg width="9" height="9" viewBox="0 0 9 9"><path d="M1.5 1v7l6-3.5z" fill="currentColor"/></svg>Run</button>
+      <button id="b-pause" title="Pause compression (output passes through unchanged)"><svg width="9" height="9" viewBox="0 0 9 9"><rect x="1.5" y="1" width="2" height="7" fill="currentColor"/><rect x="5.5" y="1" width="2" height="7" fill="currentColor"/></svg>Pause</button>
+      <button id="b-reset" title="Reset counters"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M8.3 5a3.3 3.3 0 1 1-1-2.4" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M7.6 0.6v2.4H5.2" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>Reset</button>
+    </div>
+    <div style="position:relative">
+      <button class="lvlbtn" id="lvlbtn">Compression <span class="meter" id="meter"></span><b id="lvltxt">L2 Balanced</b>
+        <svg width="8" height="8" viewBox="0 0 8 8"><path d="M1 2.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.1"/></svg></button>
+      <div class="pop" id="pop">
+        <h4>Compression level <span id="pop-cur"></span></h4>
+        <div class="sl">
+          <div class="zones" id="zones"></div>
+          <div class="stops" id="stops"></div>
+          <input type="range" id="slider" min="1" max="5" step="1" value="2">
+        </div>
+        <div class="names" id="names"></div>
+        <div class="info">
+          <span>Token budget per command output</span><b id="i-budget">2,500</b>
+          <span>Lossless cleanup (colors, progress bars, repeats)</span><b>always on</b>
+          <span>Expected effect on answer quality</span><b id="i-q">none</b>
+        </div>
+        <div class="warnbox" id="warn"></div>
+        <div class="acts">
+          <button class="btn ghost" id="p-rec">Use recommended</button>
+          <button class="btn" id="p-cancel">Cancel</button>
+          <button class="btn pri" id="p-apply">Apply</button>
+        </div>
+      </div>
+    </div>
+    <div class="spacer"></div>
+    <div class="hook" id="hook"><i></i><span>Hook</span></div>
+    <div class="sep"></div>
+    <div class="tabs" id="range">
+      <button data-r="900000">15M</button><button data-r="3600000">1H</button><button data-r="86400000" class="on">24H</button><button data-r="604800000">7D</button>
+    </div>
+    <div class="up">UPTIME <b id="uptime">00:00:00</b></div>
+  </header>
+
+  <section class="panel kpis">
+    <div class="kpi hero">
+      <div class="lbl">Compression · now</div>
+      <div class="v num" id="k-now">—</div>
+      <div class="bar"><i id="k-now-bar" style="background:var(--saved);width:0"></i></div>
+      <div class="s" id="k-now-s">waiting for output</div>
+    </div>
+    <div class="kpi hero">
+      <div class="lbl">Saved · this session</div>
+      <div class="v num"><span id="k-ses">0</span><small>tokens</small></div>
+      <div class="s" id="k-ses-s">since start</div>
+    </div>
+    <div class="kpi">
+      <div class="lbl">Saved · all time</div>
+      <div class="v num"><span id="k-all">0</span><small>tokens</small></div>
+      <div class="s" id="k-all-s">—</div>
+    </div>
+    <div class="kpi">
+      <div class="lbl">Context avoided · <span class="rl">24H</span></div>
+      <div class="v num" id="k-av">—</div>
+      <div class="s" id="k-av-s">of fresh input Claude would have read</div>
+    </div>
+    <div class="kpi">
+      <div class="lbl">Claude usage · <span class="rl">24H</span></div>
+      <div class="v num"><span id="k-use">0</span><small>tokens</small></div>
+      <div class="bar" id="k-use-bar"></div>
+      <div class="s" id="k-use-s">reading Claude Code logs…</div>
+    </div>
+  </section>
+
+  <section class="main">
+    <div class="panel">
+      <div class="ph"><span class="t">Process</span><span class="lbl" id="flowstate">live</span>
+        <div class="r"><span class="last" id="last">No compression yet</span></div></div>
+      <div class="pb"><canvas id="flow" class="fill"></canvas></div>
+    </div>
+    <div class="panel">
+      <div class="ph"><span class="t">Event log</span>
+        <div class="r"><div class="tabs" id="ftabs"><button data-f="c" class="on">PREZ</button><button data-f="l">CLAUDE</button><button data-f="all">ALL</button></div></div></div>
+      <div class="lrow h"><span>TIME</span><span>SRC</span><span>COMMAND</span><span class="n">IN</span><span class="n">OUT</span><span class="n">SAVED</span></div>
+      <div class="pb log" id="log"></div>
+    </div>
+  </section>
+
+  <section class="bottom">
+    <div class="panel">
+      <div class="ph"><span class="t">Savings</span><span class="lbl rl">24H</span>
+        <div class="r legend"><span><i style="background:var(--sent)"></i>to Claude</span><span><i style="background:var(--saved)"></i>saved</span><span><i style="background:#cfd5dd;height:1px"></i>cumulative</span></div></div>
+      <div class="pb"><canvas id="c-sav" class="fill"></canvas></div>
+    </div>
+    <div class="panel">
+      <div class="ph"><span class="t">Claude usage</span><span class="lbl rl">24H</span><div class="r legend" id="ulegend"></div></div>
+      <div class="pb"><canvas id="c-use" class="fill"></canvas></div>
+    </div>
+    <div class="panel">
+      <div class="ph"><span class="t">By command</span><span class="lbl rl">24H</span></div>
+      <div class="pb hbars" id="b-cmd"></div>
+    </div>
+    <div class="panel">
+      <div class="ph"><span class="t">By stage</span><span class="lbl rl">24H</span></div>
+      <div class="pb hbars" id="b-stage"></div>
+    </div>
+  </section>
+</div>
+
+<div id="modal"><div class="box"><h3 id="m-title"></h3><p id="m-body"></p>
+  <div class="acts"><button class="btn" id="m-cancel">Cancel</button><button class="btn" id="m-ok"></button></div></div></div>
+<div id="tip"></div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const send = o => { try { window.ipc.postMessage(JSON.stringify(o)); } catch (_) {} };
+window.addEventListener('error', e => send({t: 'jserr', m: e.message + ' @' + e.lineno}));
+const $ = s => document.querySelector(s);
+const NF = new Intl.NumberFormat('en-US');
+const fmt = n => NF.format(Math.round(n));
+const cmp = n => { n = Math.round(n); const a = Math.abs(n);
+  return a >= 1e9 ? (n / 1e9).toFixed(2) + 'B' : a >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : a >= 1e4 ? (n / 1e3).toFixed(1) + 'k' : NF.format(n); };
+const pct = (v, d = 1) => (v * 100).toFixed(d) + '%';
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const base = p => (p || '').split(/[\\/]/).filter(Boolean).pop() || '';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const hm = t => new Date(t).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'});
+const hms = t => new Date(t).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
+const day = t => new Date(t).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'});
+const ago = t => { const s = (Date.now() - t) / 1000;
+  return s < 60 ? Math.max(0, s | 0) + 's ago' : s < 3600 ? (s / 60 | 0) + 'm ago' : s < 86400 ? (s / 3600 | 0) + 'h ago' : (s / 86400 | 0) + 'd ago'; };
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const C = {raw: css('--raw'), sent: css('--sent'), saved: css('--saved'), warn: css('--warn'), risk: css('--risk'),
+  line: css('--line'), line2: css('--line2'), line3: css('--line3'), dim: css('--dim'), dim2: css('--dim2'), mid: css('--mid'), text: css('--text'), panel: css('--panel')};
+const MONO = '"Cascadia Mono", Consolas, monospace', SANS = '"Segoe UI Variable Text", "Segoe UI", sans-serif';
+const STAGES = [['ansi', 'ANSI'], ['whitespace', 'WS'], ['stack', 'STACK'], ['dedupe', 'DEDUP'], ['similar', 'SIMILAR'], ['budget', 'BUDGET']];
+const STAGE_NAMES = {ansi: 'Colors & progress bars', whitespace: 'Blank lines & spacing', stack: 'Library stack frames', dedupe: 'Repeated lines', similar: 'Similar lines', budget: 'Token budget cut', unknown: 'Unattributed (older records)'};
+const USE = [{k: 'a', name: 'input', c: css('--u-in')}, {k: 'w', name: 'cache write', c: css('--u-cw')}, {k: 'r', name: 'cache read', c: css('--u-cr')}, {k: 'o', name: 'output', c: css('--u-out')}];
+const RANGE_NAMES = {900000: '15M', 3600000: '1H', 86400000: '24H', 604800000: '7D'};
+
+function fit(cv) {
+  const d = devicePixelRatio || 1, r = cv.getBoundingClientRect();
+  const w = Math.max(1, Math.round(r.width * d)), h = Math.max(1, Math.round(r.height * d));
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const x = cv.getContext('2d'); x.setTransform(d, 0, 0, d, 0, 0); return {x, w: r.width, h: r.height};
+}
+
+// ---------------- state ----------------
+const S = {
+  sqz: [], usage: new Map(), cfg: null, sessionStart: Date.now(), opened: Date.now(),
+  range: 86400000, filter: 'c', log: [], A: null, dirty: true, visible: true, hidden: new Set(), claudeLoaded: false, last: null,
+};
+
+window.prez = {
+  ingest(b) { try { ingest(b); } catch (e) { send({t: 'jserr', m: 'ingest: ' + e.stack}); } },
+  config(c) {
+    S.cfg = c; if (c.session_start) S.sessionStart = c.session_start;
+    renderControls(); S.dirty = true;
+  },
+  hook(on) {
+    const h = $('#hook'); h.className = 'hook ' + (on ? 'on' : 'off');
+    h.innerHTML = on ? '<i></i><span>Hook active</span>' : '<i></i><span>Hook not installed</span><button id="hk">Install</button>';
+    if (!on) $('#hk').onclick = () => send({t: 'install-hook'});
+  },
+  hookResult(ok) { toast(ok ? 'Hook installed. Restart Claude Code once.' : 'Could not install the hook (prez.exe not found).'); },
+  resetDone(ok, t) {
+    S.sqz = []; S.log = S.log.filter(e => e.kind === 'l'); S.sessionStart = t; S.last = null;
+    $('#last').textContent = 'Counters reset'; renderLog(); S.dirty = true;
+    toast(ok ? 'Counters reset. Previous history archived.' : 'Reset failed: the stats file is in use.');
+  },
+  visible(v) { S.visible = v; if (v) { S.dirty = true; } },
+};
+
+function ingest(b) {
+  const live = b.type === 'delta';
+  for (const r of b.prez || b.sqz || []) {
+    const e = {kind: r.source === 'bypass' ? 'b' : 'c', t: r.ts_ms || r.ts * 1000, cmd: r.cmd || '?', before: r.before || 0, after: r.after || 0,
+      project: r.project || '', stages: r.stages || {}};
+    S.sqz.push(e);
+    if (live) { flow.event(e); pushLog(e, true); if (e.kind === 'c') setLast(e); }
+  }
+  for (const u of b.claude || []) {
+    const prev = S.usage.get(u.i); S.usage.set(u.i, u);
+    if (live && !prev && Date.now() - u.t < 600e3) { pushLog({kind: 'l', ...u}, true); flow.llm(); }
+  }
+  if (b.claude_loaded) S.claudeLoaded = true;
+  if (!live) {
+    S.sqz.sort((a, b) => a.t - b.t);
+    S.log = [];
+    const hist = S.sqz.slice(-60).concat([...S.usage.values()].sort((a, b) => b.t - a.t).slice(0, 60).map(u => ({kind: 'l', ...u})));
+    hist.sort((a, b) => a.t - b.t).forEach(e => pushLog(e, false));
+    const lc = S.sqz.filter(e => e.kind === 'c').pop(); if (lc) setLast(lc);
+    renderLog();
+  }
+  S.dirty = true;
+}
+
+// ---------------- controls ----------------
+const confirmBox = (title, body, ok, cls) => new Promise(res => {
+  $('#m-title').innerHTML = title; $('#m-body').innerHTML = body;
+  const b = $('#m-ok'); b.textContent = ok; b.className = 'btn ' + cls;
+  $('#modal').classList.add('show');
+  const done = v => { $('#modal').classList.remove('show'); res(v); };
+  b.onclick = () => done(true); $('#m-cancel').onclick = () => done(false);
+});
+$('#modal').onclick = e => { if (e.target.id === 'modal') $('#m-cancel').click(); };
+addEventListener('keydown', e => { if (e.key === 'Escape') { $('#m-cancel').click(); closePop(); } });
+
+$('#b-run').onclick = () => send({t: 'run'});
+$('#b-pause').onclick = () => send({t: 'pause'});
+$('#b-reset').onclick = async () => {
+  const ok = await confirmBox('Reset counters?',
+    'All savings counters start again from zero. The current history is archived to <span class="num">stats-archive-*.jsonl</span> in the PREZ folder, not deleted. Compression keeps running.',
+    'Reset', 'dng');
+  if (ok) send({t: 'reset'});
+};
+
+function levelInfo(n) { return S.cfg.levels.find(l => l.n === n) || S.cfg.levels[1]; }
+function renderControls() {
+  const c = S.cfg; if (!c) return;
+  const st = $('#state'); st.className = 'state' + (c.paused ? ' paused' : '');
+  st.querySelector('span').textContent = c.paused ? 'PAUSED · BYPASS' : 'RUNNING';
+  $('#b-run').className = c.paused ? '' : 'on';
+  $('#b-pause').className = c.paused ? 'on p' : '';
+  const L = levelInfo(c.level);
+  $('#lvltxt').textContent = 'L' + L.n + ' ' + L.name;
+  $('#meter').innerHTML = c.levels.map(l => `<i style="background:${l.n <= c.level ? zoneColor(l.n) : ''}"></i>`).join('');
+  $('#flowstate').textContent = c.paused ? 'bypass' : 'live';
+  $('#flowstate').style.color = c.paused ? C.warn : '';
+  buildSlider();
+}
+const zoneColor = n => n <= S.cfg.safe_max ? C.saved : n === S.cfg.safe_max + 1 ? C.warn : C.risk;
+
+function buildSlider() {
+  const c = S.cfg, n = c.levels.length, pos = i => ((i - 1) / (n - 1) * 100) + '%';
+  const seg = 100 / (n - 1), safeW = (c.safe_max - 1) * seg;
+  $('#zones').innerHTML = `<i style="width:${safeW}%;background:${C.saved}"></i><i style="width:${seg / 2}%;background:${C.saved};opacity:.55"></i><i style="width:${seg / 2}%;background:${C.warn}"></i><i style="flex:1;background:linear-gradient(90deg,${C.warn},${C.risk})"></i>`;
+  $('#stops').innerHTML = c.levels.map(l => `<b style="left:${pos(l.n)}"></b>`).join('') +
+    `<span class="rec" style="left:${pos(c.recommended)};top:-16px">REC</span>` +
+    `<span class="zone-label" style="left:0;top:16px">SAFE ZONE</span>` +
+    `<span class="zone-label r" style="right:0;top:16px">QUALITY RISK</span>`;
+  $('#slider').max = n;
+}
+function sliderChanged() {
+  const c = S.cfg, v = +$('#slider').value, L = levelInfo(v);
+  $('#names').innerHTML = c.levels.map(l => `<span class="${l.n === v ? 'sel' : ''}">${l.n} ${l.name}</span>`).join('');
+  $('#i-budget').textContent = fmt(L.budget) + ' tokens';
+  const q = v <= c.safe_max ? 'none expected' : v === c.safe_max + 1 ? 'possible' : 'likely';
+  $('#i-q').textContent = q; $('#i-q').style.color = v <= c.safe_max ? C.saved : v === c.safe_max + 1 ? C.warn : C.risk;
+  const w = $('#warn');
+  if (v > c.safe_max) {
+    w.className = 'warnbox show' + (v > c.safe_max + 1 ? ' r' : '');
+    w.textContent = v > c.safe_max + 1
+      ? 'Outside the safe zone. Long outputs are cut to about ' + fmt(L.budget) + ' tokens; Claude may miss errors or details it needs, and answer quality can drop noticeably.'
+      : 'Above the safe zone. Long outputs are cut harder; Claude may occasionally miss a detail it needs, which can lower answer quality.';
+  } else w.className = 'warnbox';
+  $('#p-apply').className = 'btn ' + (v > c.safe_max + 1 ? 'dng' : v > c.safe_max ? 'wrn' : 'pri');
+  $('#pop-cur').textContent = 'current: L' + c.level + ' ' + levelInfo(c.level).name;
+}
+$('#slider').oninput = sliderChanged;
+function openPop() { if (!S.cfg) return; $('#slider').value = S.cfg.level; sliderChanged(); $('#pop').classList.add('show'); $('#lvlbtn').classList.add('open'); }
+function closePop() { $('#pop').classList.remove('show'); $('#lvlbtn').classList.remove('open'); }
+$('#lvlbtn').onclick = e => { e.stopPropagation(); $('#pop').classList.contains('show') ? closePop() : openPop(); };
+$('#pop').onclick = e => e.stopPropagation();
+document.addEventListener('click', () => closePop());
+$('#p-cancel').onclick = closePop;
+$('#p-rec').onclick = () => { $('#slider').value = S.cfg.recommended; sliderChanged(); };
+$('#p-apply').onclick = async () => {
+  const v = +$('#slider').value, c = S.cfg;
+  if (v > c.safe_max && v !== c.level) {
+    closePop();
+    const L = levelInfo(v);
+    const ok = await confirmBox(`<span style="color:${zoneColor(v)}">▲</span> Set compression to L${v} ${L.name}?`,
+      `This level is outside the safe zone. Each command's output is limited to about <b class="num">${fmt(L.budget)}</b> tokens, so Claude may not see details it needs, and <b>the quality of its answers can get worse</b>. The recommended level is L${c.recommended} ${levelInfo(c.recommended).name}.`,
+      'Apply L' + v, v > c.safe_max + 1 ? 'dng' : 'wrn');
+    if (!ok) return;
+  }
+  send({t: 'level', v}); closePop();
+};
+
+$('#range').onclick = e => { const b = e.target.closest('button'); if (!b) return;
+  S.range = +b.dataset.r; [...$('#range').children].forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.rl').forEach(x => x.textContent = RANGE_NAMES[S.range]); S.dirty = true; };
+$('#ftabs').onclick = e => { const b = e.target.closest('button'); if (!b) return;
+  S.filter = b.dataset.f; [...$('#ftabs').children].forEach(x => x.classList.toggle('on', x === b)); renderLog(); };
+function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 4000); }
+
+// ---------------- aggregate ----------------
+const shortModel = m => (m || '?').replace(/^claude-/, '').replace(/-\d{8}$/, '');
+function aggregate() {
+  const now = Date.now(), from = now - S.range, N = 48, step = S.range / N;
+  const A = {from, N, step, all: 0, allN: 0, first: null, ses: 0, sesN: 0, rb: 0, ra: 0, rN: 0,
+    nowB: 0, nowA: 0, nowN: 0, cmds: new Map(), stages: new Map(),
+    bS: new Float64Array(N), bV: new Float64Array(N), u: {a: 0, o: 0, r: 0, w: 0}, turns: 0,
+    bu: {a: new Float64Array(N), o: new Float64Array(N), r: new Float64Array(N), w: new Float64Array(N)}, flow5: {s: 0, v: 0}};
+  for (const e of S.sqz) {
+    const saved = Math.max(0, e.before - e.after);
+    A.all += saved; if (e.kind === 'c') { A.allN++; A.first ??= e.t; }
+    if (e.t >= S.sessionStart) { A.ses += saved; if (e.kind === 'c') A.sesN++; }
+    if (now - e.t < 900e3) { A.nowB += e.before; A.nowA += e.after; if (e.kind === 'c') A.nowN++; }
+    if (now - e.t < 300e3) { A.flow5.s += e.after; A.flow5.v += saved; }
+    if (e.t < from) continue;
+    A.rb += e.before; A.ra += e.after; A.rN++;
+    if (saved) A.cmds.set(e.cmd, (A.cmds.get(e.cmd) || 0) + saved);
+    let st = 0; for (const [k, v] of Object.entries(e.stages)) { A.stages.set(k, (A.stages.get(k) || 0) + v); st += v; }
+    if (saved > st) A.stages.set('unknown', (A.stages.get('unknown') || 0) + saved - st);
+    const i = Math.min(N - 1, (e.t - from) / step | 0); A.bS[i] += e.after; A.bV[i] += saved;
+  }
+  for (const u of S.usage.values()) {
+    if (u.t < from) continue;
+    A.turns++; const i = Math.min(N - 1, (u.t - from) / step | 0);
+    for (const k of 'aorw') { A.u[k] += u[k]; A.bu[k][i] += u[k]; }
+  }
+  A.rs = A.rb - A.ra; A.ut = A.u.a + A.u.o + A.u.r + A.u.w;
+  return A;
+}
+
+// ---------------- KPIs ----------------
+const shown = {};
+function tween(id, v, f) { const c = shown[id] ?? v; const n = Math.abs(v - c) < .5 ? v : lerp(c, v, .14); shown[id] = n;
+  const el = document.getElementById(id), t = f(n); if (el.textContent !== t) el.textContent = t; }
+function drawKpis(A) {
+  const lastC = S.sqz.filter(e => e.kind === 'c').pop();
+  if (A.nowB > 0) {
+    const r = (A.nowB - A.nowA) / A.nowB; tween('k-now', r, v => pct(v));
+    $('#k-now-bar').style.width = pct(r); $('#k-now-s').innerHTML = `last 15 min · <b>${A.nowN}</b> outputs · <b>${cmp(A.nowB)}</b> → <b>${cmp(A.nowA)}</b>`;
+  } else if (lastC) {
+    const r = lastC.before ? (lastC.before - lastC.after) / lastC.before : 0;
+    $('#k-now').textContent = 'idle'; $('#k-now-bar').style.width = pct(r);
+    $('#k-now-s').innerHTML = `last output <b>${pct(r)}</b> · ${ago(lastC.t)}`;
+  } else { $('#k-now').textContent = '—'; $('#k-now-s').textContent = 'waiting for the first output'; }
+  tween('k-ses', A.ses, fmt);
+  $('#k-ses-s').innerHTML = `since <b>${hm(S.sessionStart)}</b> · <b>${A.sesN}</b> outputs compressed`;
+  tween('k-all', A.all, fmt);
+  $('#k-all-s').innerHTML = A.first ? `<b>${A.allN}</b> outputs since <b>${day(A.first)}</b>` : 'no history yet';
+  const fresh = A.u.a + A.u.w;
+  if (A.rs > 0 && fresh > 0) { tween('k-av', A.rs / (A.rs + fresh), v => pct(v)); $('#k-av-s').innerHTML = `<b>${cmp(A.rs)}</b> of <b>${cmp(A.rs + fresh)}</b> fresh input tokens`; }
+  else { $('#k-av').textContent = '—'; $('#k-av-s').textContent = 'of fresh input Claude would have read'; }
+  tween('k-use', A.ut, cmp);
+  const ub = $('#k-use-bar'), parts = USE.map(u => `<i style="background:${u.c};width:${A.ut ? A.u[u.k] / A.ut * 100 : 0}%"></i>`).join('');
+  if (ub._h !== parts) { ub.innerHTML = parts; ub._h = parts; }
+  $('#k-use-s').innerHTML = !S.claudeLoaded ? 'reading Claude Code logs…' : A.turns
+    ? `<b>${A.turns}</b> responses · cache read <b>${pct(A.u.r / A.ut, 0)}</b> · output <b>${cmp(A.u.o)}</b>` : 'no responses in this range';
+}
+function setLast(e) {
+  S.last = e; const r = e.before ? (e.before - e.after) / e.before : 0;
+  $('#last').innerHTML = `LAST <b>${esc(e.cmd)}</b> · ${fmt(e.before)} → ${fmt(e.after)} · <span class="g">−${pct(r)}</span> · ${hms(e.t)}`;
+}
+
+// ---------------- log ----------------
+function pushLog(e, live) { S.log.unshift({...e, isNew: live}); if (S.log.length > 200) S.log.length = 200; if (live) renderLog(); }
+function logRow(e) {
+  if (e.kind === 'l') {
+    const inp = e.a + e.r + e.w;
+    return `<div class="lrow ${e.isNew ? 'new' : ''}"><span>${hms(e.t)}</span><span class="src l">LLM</span>
+      <span class="d">${esc(shortModel(e.m))} <em>${esc(base(e.p))}${e.s ? ' · sub' : ''}</em></span><span class="n">${cmp(inp)}</span><span class="n">${cmp(e.o)}</span><span class="n" style="color:var(--dim2)">—</span></div>`;
+  }
+  const r = e.before ? (e.before - e.after) / e.before : 0, b = e.kind === 'b';
+  return `<div class="lrow ${e.isNew ? 'new' : ''}"><span>${hms(e.t)}</span><span class="src ${b ? 'b' : 'c'}">${b ? 'BYP' : 'PREZ'}</span>
+    <span class="d">${esc(e.cmd)} <em>${esc(base(e.project))}</em></span><span class="n">${cmp(e.before)}</span><span class="n">${cmp(e.after)}</span>
+    <span class="n ${b ? '' : 'g'}">${b ? '0%' : '−' + pct(r, 0)}</span></div>`;
+}
+function renderLog() {
+  const list = S.log.filter(e => S.filter === 'all' || (S.filter === 'c' ? e.kind !== 'l' : e.kind === 'l'));
+  $('#log').innerHTML = list.length ? list.slice(0, 40).map(logRow).join('')
+    : `<div class="empty">${S.filter === 'l' ? 'No Claude responses yet.' : 'No compressed output yet. Run a command with long output in Claude Code.'}</div>`;
+  S.log.forEach(e => e.isNew = false);
+}
+
+// ---------------- process schematic ----------------
+const flow = {
+  P: [], t: 0, hopper: 0, act: {}, tag: [], llmPulse: 0, dash: 0,
+  event(e) {
+    const bypass = e.kind === 'b';
+    const ratio = e.before ? Math.max(0, e.before - e.after) / e.before : 0;
+    const n = clamp(Math.round(6 + Math.log2(e.before + 1) * 3), 8, 70);
+    for (let i = 0; i < n; i++) this.spawn(bypass ? 'b' : (Math.random() < ratio ? 'v' : 's'), i * .018 + Math.random() * .2);
+    this.hopper = Math.min(1, this.hopper + .25 + Math.log10(e.before + 1) / 12);
+    for (const [k] of STAGES) if ((e.stages || {})[k]) this.act[k] = 1;
+    if (!bypass) this.tag.push({txt: '−' + pct(ratio), life: 0});
+  },
+  llm() { this.llmPulse = 1; },
+  spawn(to, delay = 0) { this.P.push({to, seg: 0, t: -delay, sp: .45 + Math.random() * .3, j: (Math.random() - .5)}); },
+};
+function geo(w, h) {
+  const ym = h * .5, tw = 46;
+  const T1 = {x: 34, y: h * .2, w: tw, h: h * .62};
+  const U = {x: w * .3, y: h * .24, w: w * .3, h: h * .5};
+  const tx = w - 34 - tw;
+  const T2 = {x: tx, y: h * .1, w: tw, h: h * .34};
+  const T3 = {x: tx, y: h * .56, w: tw, h: h * .34};
+  const ys = T2.y + T2.h * .62, yv = T3.y + T3.h * .38, tee = U.x + U.w + w * .05, yb = h * .1, bx = w * .16, jx = tee + w * .06;
+  const inP = [[T1.x + T1.w, ym], [U.x, ym]];
+  const sP = [[U.x + U.w, ym], [tee, ym], [tee, ys], [T2.x, ys]];
+  const vP = [[U.x + U.w, ym], [tee, ym], [tee, yv], [T3.x, yv]];
+  const bP = [[T1.x + T1.w, ym], [bx, ym], [bx, yb], [jx, yb], [jx, ys], [T2.x, ys]];
+  return {ym, T1, T2, T3, U, ys, yv, tee, yb, bx, jx, inP, sP, vP, bP, valve1: [w * .225, ym], valve2: [(bx + jx) / 2, yb]};
+}
+function plen(P) { let L = 0; for (let i = 1; i < P.length; i++) L += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); return L; }
+function pat(P, t) {
+  let L = plen(P) * clamp(t, 0, 1);
+  for (let i = 1; i < P.length; i++) {
+    const d = Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
+    if (L <= d) { const k = d ? L / d : 0; return [lerp(P[i - 1][0], P[i][0], k), lerp(P[i - 1][1], P[i][1], k), P[i][0] !== P[i - 1][0]]; }
+    L -= d;
+  }
+  const e = P[P.length - 1]; return [e[0], e[1], true];
+}
+function pipe(x, P, active, color, speed) {
+  x.lineJoin = 'round'; x.lineCap = 'butt';
+  x.beginPath(); P.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]));
+  x.strokeStyle = C.line2; x.lineWidth = 7; x.stroke();
+  x.strokeStyle = '#0c0f13'; x.lineWidth = 5; x.stroke();
+  if (active) { x.setLineDash([2, 9]); x.lineDashOffset = -flow.dash * speed; x.strokeStyle = color; x.globalAlpha = .55; x.lineWidth = 1; x.stroke(); x.setLineDash([]); x.globalAlpha = 1; }
+}
+function tank(x, T, level, color, tag, name, v1, v2) {
+  x.strokeStyle = C.line3; x.lineWidth = 1;
+  rr(x, T.x, T.y, T.w, T.h, 6); x.fillStyle = '#0c0f13'; x.fill(); x.stroke();
+  x.save(); rr(x, T.x + 1, T.y + 1, T.w - 2, T.h - 2, 5); x.clip();
+  const ly = T.y + T.h - (T.h - 2) * clamp(level, 0, 1);
+  x.fillStyle = color; x.globalAlpha = .16; x.fillRect(T.x, ly, T.w, T.h); x.globalAlpha = 1;
+  x.beginPath(); for (let i = 0; i <= T.w; i += 3) x.lineTo(T.x + i, ly + Math.sin(i / 7 + flow.t * 2.4) * .9);
+  x.strokeStyle = color; x.lineWidth = 1; x.stroke(); x.restore();
+  for (let i = 1; i < 10; i++) { const y = T.y + T.h * i / 10; x.beginPath(); x.moveTo(T.x + T.w, y); x.lineTo(T.x + T.w + (i % 5 ? 3 : 6), y); x.strokeStyle = C.line3; x.stroke(); }
+  x.textAlign = 'center';
+  x.font = `600 9px ${MONO}`; x.fillStyle = C.mid; x.fillText(tag, T.x + T.w / 2, T.y - 16);
+  x.font = `9px ${SANS}`; x.fillStyle = C.dim; x.fillText(name, T.x + T.w / 2, T.y - 5);
+  x.font = `11px ${MONO}`; x.fillStyle = C.text; x.fillText(v1, T.x + T.w / 2, T.y + T.h / 2 - 1);
+  x.font = `9.5px ${MONO}`; x.fillStyle = color; x.fillText(v2, T.x + T.w / 2, T.y + T.h / 2 + 12);
+}
+function rr(x, a, b, w, h, r) { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); }
+function valve(x, cx, cy, open, tag, vertical = false) {
+  const s = 6; x.save(); x.translate(cx, cy); if (vertical) x.rotate(Math.PI / 2);
+  x.beginPath(); x.moveTo(-s, -s); x.lineTo(s, s); x.lineTo(s, -s); x.lineTo(-s, s); x.closePath();
+  x.fillStyle = open ? '#0c0f13' : C.risk; x.strokeStyle = open ? C.saved : C.risk; x.lineWidth = 1; x.fill(); x.stroke();
+  x.beginPath(); x.moveTo(0, 0); x.lineTo(0, -12); x.moveTo(-5, -12); x.lineTo(5, -12); x.strokeStyle = C.line3; x.stroke(); x.restore();
+  x.font = `9px ${MONO}`; x.fillStyle = C.dim; x.textAlign = 'center'; x.fillText(tag, cx, cy + 18);
+  x.fillStyle = open ? C.saved : C.risk; x.fillText(open ? 'OPEN' : 'CLOSED', cx, cy + 28);
+}
+function instrument(x, cx, cy, tag, num, reading, color) {
+  x.beginPath(); x.arc(cx, cy, 11, 0, Math.PI * 2); x.fillStyle = '#0c0f13'; x.fill(); x.strokeStyle = C.line3; x.lineWidth = 1; x.stroke();
+  x.beginPath(); x.moveTo(cx - 11, cy); x.lineTo(cx + 11, cy); x.stroke();
+  x.font = `7.5px ${MONO}`; x.fillStyle = C.mid; x.textAlign = 'center'; x.fillText(tag, cx, cy - 2.5); x.fillText(num, cx, cy + 8);
+  x.textAlign = 'left'; x.font = `10px ${MONO}`; x.fillStyle = color; x.fillText(reading, cx + 16, cy + 3.5);
+}
+function dial(x, cx, cy, r, v, tag) {
+  const a0 = Math.PI * .8, a1 = Math.PI * 2.2;
+  x.lineWidth = 1; x.strokeStyle = C.line3; x.beginPath(); x.arc(cx, cy, r, a0, a1); x.stroke();
+  x.strokeStyle = C.saved; x.lineWidth = 2; x.beginPath(); x.arc(cx, cy, r, a0, a0 + (a1 - a0) * clamp(v, 0, 1)); x.stroke();
+  x.lineWidth = 1; x.strokeStyle = C.dim2;
+  for (let i = 0; i <= 10; i++) { const a = a0 + (a1 - a0) * i / 10, l = i % 5 ? 3 : 6; x.beginPath(); x.moveTo(cx + Math.cos(a) * (r - 3), cy + Math.sin(a) * (r - 3)); x.lineTo(cx + Math.cos(a) * (r - 3 - l), cy + Math.sin(a) * (r - 3 - l)); x.stroke(); }
+  const a = a0 + (a1 - a0) * clamp(v, 0, 1);
+  x.strokeStyle = C.text; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(a) * (r - 8), cy + Math.sin(a) * (r - 8)); x.stroke();
+  x.fillStyle = C.text; x.beginPath(); x.arc(cx, cy, 2, 0, Math.PI * 2); x.fill();
+  x.textAlign = 'center'; x.font = `10px ${MONO}`; x.fillText(pct(v), cx, cy + r * .62);
+  x.font = `8.5px ${MONO}`; x.fillStyle = C.dim; x.fillText(tag, cx, cy + r + 12);
+}
+function drawFlow(dt, A) {
+  const {x, w, h} = fit($('#flow')), G = geo(w, h), paused = !!(S.cfg && S.cfg.paused);
+  flow.t += dt; flow.dash += dt * 18;
+  x.clearRect(0, 0, w, h);
+  // drawing grid
+  x.strokeStyle = 'rgba(255,255,255,.022)'; x.lineWidth = 1;
+  for (let i = 20; i < w; i += 20) { x.beginPath(); x.moveTo(i + .5, 0); x.lineTo(i + .5, h); x.stroke(); }
+  for (let i = 20; i < h; i += 20) { x.beginPath(); x.moveTo(0, i + .5); x.lineTo(w, i + .5); x.stroke(); }
+
+  const rate = A && A.rb > 0 ? A.rs / A.rb : 0;
+  const busy = S.sqz.length && Date.now() - S.sqz[S.sqz.length - 1].t < 8000;
+  const spd = busy ? 2.2 : 1;
+  pipe(x, G.bP, paused, C.raw, spd);
+  pipe(x, G.inP, !paused, C.raw, spd);
+  pipe(x, G.sP, !paused, C.sent, spd);
+  pipe(x, G.vP, !paused, C.saved, spd);
+
+  // ambient flow
+  if (S.sqz.length && Math.random() < (busy ? 6 : 1.4) * dt) flow.spawn(paused ? 'b' : (Math.random() < rate ? 'v' : 's'));
+
+  // compression unit
+  const U = G.U;
+  x.fillStyle = '#0d1014'; x.strokeStyle = paused ? C.line2 : C.line3; x.lineWidth = 1; rr(x, U.x, U.y, U.w, U.h, 3); x.fill(); x.stroke();
+  x.beginPath(); x.moveTo(U.x, U.y + 18); x.lineTo(U.x + U.w, U.y + 18); x.strokeStyle = C.line2; x.stroke();
+  x.textAlign = 'left'; x.font = `600 9px ${MONO}`; x.fillStyle = C.mid; x.fillText('U-100', U.x + 8, U.y + 12);
+  x.font = `9px ${SANS}`; x.fillStyle = C.dim; x.fillText('COMPRESSION TRAIN', U.x + 46, U.y + 12);
+  if (S.cfg) { const L = levelInfo(S.cfg.level); x.textAlign = 'right'; x.font = `9px ${MONO}`; x.fillStyle = zoneColor(L.n);
+    x.fillText(`L${L.n} · ${fmt(L.budget)} tok`, U.x + U.w - 8, U.y + 12); }
+  const cw = (U.w - 16) / STAGES.length, cy0 = U.y + 28, ch = U.h - 42;
+  const sTot = A ? [...A.stages.values()].reduce((s, v) => s + v, 0) : 0;
+  STAGES.forEach(([k, lab], i) => {
+    const cx = U.x + 8 + i * cw, a = flow.act[k] || 0; flow.act[k] = Math.max(0, a - dt * .9);
+    x.strokeStyle = a > .05 ? `rgba(62,207,142,${.25 + a * .6})` : C.line2; x.lineWidth = 1;
+    x.strokeRect(cx + 2.5, cy0 + .5, cw - 5, ch);
+    if (a > .05) { x.fillStyle = `rgba(62,207,142,${a * .08})`; x.fillRect(cx + 3, cy0 + 1, cw - 6, ch - 1); }
+    const share = sTot && A ? (A.stages.get(k) || 0) / sTot : 0;
+    const bh = (ch - 34) * share;
+    x.fillStyle = paused ? C.dim2 : C.saved; x.globalAlpha = .7; x.fillRect(cx + cw / 2 - 3, cy0 + ch - 20 - bh, 6, bh); x.globalAlpha = 1;
+    x.beginPath(); x.moveTo(cx + cw / 2 - 8, cy0 + ch - 20 + .5); x.lineTo(cx + cw / 2 + 8, cy0 + ch - 20 + .5); x.strokeStyle = C.line3; x.stroke();
+    x.textAlign = 'center'; x.font = `8.5px ${MONO}`; x.fillStyle = a > .05 ? C.text : C.dim; x.fillText(lab, cx + cw / 2, cy0 + ch - 8);
+    x.fillStyle = C.dim2; x.fillText(share ? pct(share, 0) : '', cx + cw / 2, cy0 + 11);
+  });
+  if (paused) { x.fillStyle = 'rgba(11,13,16,.6)'; x.fillRect(U.x + 1, U.y + 19, U.w - 2, U.h - 20);
+    x.textAlign = 'center'; x.font = `600 10px ${MONO}`; x.fillStyle = C.warn; x.fillText('OFFLINE · BYPASS ACTIVE', U.x + U.w / 2, U.y + U.h / 2 + 8); }
+
+  valve(x, G.valve1[0], G.ym, !paused, 'XV-101');
+  valve(x, G.valve2[0], G.yb, paused, 'XV-102');
+  x.font = `8.5px ${MONO}`; x.fillStyle = C.dim2; x.textAlign = 'left'; x.fillText('BYPASS', G.bx + 6, G.yb - 6);
+
+  // particles
+  for (let i = flow.P.length - 1; i >= 0; i--) {
+    const p = flow.P[i]; p.t += dt * p.sp; if (p.t < 0) continue;
+    let path, col;
+    if (p.to === 'b') { path = G.bP; col = C.raw; p.t += dt * p.sp * .3; }
+    else if (p.seg === 0) { path = G.inP; col = C.raw; }
+    else if (p.seg === 1) { if (p.t >= 1) { p.seg = 2; p.t = 0; } continue; }
+    else { path = p.to === 'v' ? G.vP : G.sP; col = p.to === 'v' ? C.saved : C.sent; }
+    if (p.t >= 1) {
+      if (p.to !== 'b' && p.seg === 0) { p.seg = 1; p.t = -.0; p.sp *= 1.6; continue; }
+      flow.P.splice(i, 1); continue;
+    }
+    const [px, py, horiz] = pat(path, p.t);
+    x.fillStyle = col; x.globalAlpha = .9;
+    if (horiz) x.fillRect(px - 3, py - .75 + p.j * 2, 6, 1.5); else x.fillRect(px - .75 + p.j * 2, py - 3, 1.5, 6);
+  }
+  x.globalAlpha = 1;
+  flow.hopper = Math.max(0, flow.hopper - dt * .12);
+
+  // instruments
+  const f = A ? A.flow5 : {s: 0, v: 0};
+  instrument(x, (G.tee + G.T2.x) / 2 + 18, G.ys, 'FT', '201', cmp(f.s / 5) + '/min', C.sent);
+  instrument(x, (G.tee + G.T3.x) / 2 + 18, G.yv, 'FT', '301', cmp(f.v / 5) + '/min', C.saved);
+  x.textAlign = 'center'; x.font = `8.5px ${MONO}`; x.fillStyle = C.dim2;
+  const dr = clamp((h - U.y - U.h - 34) / 2, 12, 28);
+  dial(x, U.x + U.w / 2, U.y + U.h + 10 + dr, dr, rate, 'AI-102 · RATIO ' + (RANGE_NAMES[S.range] || ''));
+
+  // tanks
+  const rb = A ? A.rb : 0;
+  tank(x, G.T1, Math.max(flow.hopper, rb ? .08 : 0), C.raw, 'TK-101', 'RAW OUTPUT', cmp(rb), RANGE_NAMES[S.range]);
+  flow.llmPulse = Math.max(0, flow.llmPulse - dt);
+  tank(x, G.T2, rb ? A.ra / rb : 0, C.sent, 'TK-201', 'TO CLAUDE', cmp(A ? A.ra : 0), rb ? pct(A.ra / rb) : '—');
+  tank(x, G.T3, rb ? rate : 0, C.saved, 'TK-301', 'RECLAIMED', cmp(A ? A.rs : 0), rb ? pct(rate) : '—');
+  if (flow.llmPulse > 0) { x.strokeStyle = `rgba(91,157,255,${flow.llmPulse})`; rr(x, G.T2.x - 3, G.T2.y - 3, G.T2.w + 6, G.T2.h + 6, 8); x.stroke(); }
+
+  // ratio tags
+  for (let i = flow.tag.length - 1; i >= 0; i--) {
+    const g = flow.tag[i]; g.life += dt; if (g.life > 2.6) { flow.tag.splice(i, 1); continue; }
+    x.globalAlpha = g.life > 1.8 ? (2.6 - g.life) / .8 : 1;
+    x.textAlign = 'left'; x.font = `11px ${MONO}`; x.fillStyle = C.saved; x.fillText(g.txt, G.tee + 8, G.ym - 6 - g.life * 8);
+  }
+  x.globalAlpha = 1;
+  if (!S.sqz.length) { x.textAlign = 'center'; x.font = `10.5px ${SANS}`; x.fillStyle = C.dim;
+    x.fillText('Idle — flow starts with the first long command output in Claude Code.', w / 2, 16); }
+}
+
+// ---------------- charts ----------------
+const hov = {sav: -1, use: -1};
+function axes(x, w, h, max, A) {
+  const P = {l: 40, r: 8, t: 8, b: 16}; x.font = `8.5px ${MONO}`; x.fillStyle = C.dim2; x.lineWidth = 1;
+  for (let i = 0; i <= 3; i++) { const y = Math.round(P.t + (h - P.t - P.b) * (1 - i / 3)) + .5;
+    x.strokeStyle = i ? 'rgba(255,255,255,.04)' : C.line2; x.beginPath(); x.moveTo(P.l, y); x.lineTo(w - P.r, y); x.stroke();
+    x.textAlign = 'right'; x.fillText(cmp(max * i / 3), P.l - 5, y + 3); }
+  x.textAlign = 'center';
+  for (let i = 0; i <= 4; i++) { const t = A.from + S.range * i / 4; x.fillText(S.range > 86400000 ? day(t) : hm(t), P.l + (w - P.l - P.r) * i / 4, h - 4); }
+  return P;
+}
+function drawSav(A) {
+  const cv = $('#c-sav'), {x, w, h} = fit(cv); x.clearRect(0, 0, w, h);
+  let max = 1; for (let i = 0; i < A.N; i++) max = Math.max(max, A.bS[i] + A.bV[i]);
+  const P = axes(x, w, h, max, A), cw = (w - P.l - P.r) / A.N, ih = h - P.t - P.b, y0 = P.t + ih;
+  for (let i = 0; i < A.N; i++) {
+    const bx = P.l + i * cw + 1, bw = Math.max(1, cw - 2), hs = A.bS[i] / max * ih, hv = A.bV[i] / max * ih;
+    if (hov.sav === i) { x.fillStyle = 'rgba(255,255,255,.035)'; x.fillRect(P.l + i * cw, P.t, cw, ih); }
+    x.fillStyle = C.sent; x.fillRect(bx, y0 - hs, bw, hs); x.fillStyle = C.saved; x.globalAlpha = .85; x.fillRect(bx, y0 - hs - hv, bw, hv); x.globalAlpha = 1;
+  }
+  let tot = 0; const cum = Array.from(A.bV, v => tot += v);
+  if (tot) { x.beginPath(); cum.forEach((v, i) => { const px = P.l + (i + .5) * cw, py = y0 - v / tot * ih * .96; i ? x.lineTo(px, py) : x.moveTo(px, py); });
+    x.strokeStyle = '#cfd5dd'; x.lineWidth = 1; x.stroke();
+    x.textAlign = 'left'; x.font = `9px ${MONO}`; x.fillStyle = C.mid; x.fillText('Σ ' + cmp(tot), P.l + 6, P.t + 10); }
+  else { x.textAlign = 'center'; x.font = `10px ${SANS}`; x.fillStyle = C.dim2; x.fillText('No compression in this range', (P.l + w) / 2, h / 2); }
+  cv._g = {P, cw, N: A.N};
+}
+function drawUse(A) {
+  const cv = $('#c-use'), {x, w, h} = fit(cv); x.clearRect(0, 0, w, h);
+  const ks = USE.filter(u => !S.hidden.has(u.k));
+  let max = 1; for (let i = 0; i < A.N; i++) max = Math.max(max, ks.reduce((s, u) => s + A.bu[u.k][i], 0));
+  const P = axes(x, w, h, max, A), cw = (w - P.l - P.r) / A.N, ih = h - P.t - P.b;
+  for (let i = 0; i < A.N; i++) {
+    if (hov.use === i) { x.fillStyle = 'rgba(255,255,255,.035)'; x.fillRect(P.l + i * cw, P.t, cw, ih); }
+    let y = P.t + ih; const bx = P.l + i * cw + 1, bw = Math.max(1, cw - 2);
+    for (const u of ks) { const hh = A.bu[u.k][i] / max * ih; if (hh <= 0) continue; x.fillStyle = u.c; x.fillRect(bx, y - hh, bw, hh); y -= hh; }
+  }
+  if (!A.turns) { x.textAlign = 'center'; x.font = `10px ${SANS}`; x.fillStyle = C.dim2;
+    x.fillText(S.claudeLoaded ? 'No Claude responses in this range' : 'Reading Claude Code logs…', (P.l + w) / 2, h / 2); }
+  cv._g = {P, cw, N: A.N};
+}
+function legend() {
+  const el = $('#ulegend'); el.innerHTML = '';
+  for (const u of USE) { const s = document.createElement('span'); s.className = S.hidden.has(u.k) ? 'off' : '';
+    s.innerHTML = `<i style="background:${u.c};height:6px;width:6px"></i>${u.name}`;
+    s.onclick = () => { S.hidden.has(u.k) ? S.hidden.delete(u.k) : S.hidden.add(u.k); legend(); S.dirty = true; }; el.appendChild(s); }
+}
+function hover(id, key, desc) {
+  const cv = $(id), tip = $('#tip');
+  cv.addEventListener('mousemove', e => { const g = cv._g; if (!g) return;
+    const r = cv.getBoundingClientRect(), i = Math.floor((e.clientX - r.left - g.P.l) / g.cw);
+    if (i < 0 || i >= g.N) { hov[key] = -1; tip.style.opacity = 0; S.dirty = true; return; }
+    if (hov[key] !== i) { hov[key] = i; S.dirty = true; }
+    tip.innerHTML = desc(i); tip.style.opacity = 1;
+    tip.style.left = Math.min(innerWidth - 190, e.clientX + 14) + 'px'; tip.style.top = Math.max(4, e.clientY - 90) + 'px'; });
+  cv.addEventListener('mouseleave', () => { hov[key] = -1; tip.style.opacity = 0; S.dirty = true; });
+}
+const span = i => { const t = S.A.from + i * S.A.step; return `<div style="color:var(--dim)">${hm(t)}–${hm(t + S.A.step)}</div>`; };
+hover('#c-sav', 'sav', i => { const A = S.A, s = A.bS[i], v = A.bV[i];
+  return span(i) + `<div>raw&nbsp;&nbsp;&nbsp;${fmt(s + v)}</div><div style="color:var(--sent)">sent&nbsp;&nbsp;${fmt(s)}</div><div style="color:var(--saved)">saved&nbsp;${fmt(v)}${s + v ? ' (' + pct(v / (s + v)) + ')' : ''}</div>`; });
+hover('#c-use', 'use', i => span(i) + USE.map(u => `<div style="color:${u.k === 'r' ? 'var(--mid)' : u.c}">${u.name.padEnd(11, '\u00a0')} ${fmt(S.A.bu[u.k][i])}</div>`).join(''));
+
+function hbars(id, rows, color) {
+  const tot = rows.reduce((s, r) => s + r.v, 0), max = rows.length ? rows[0].v : 1;
+  const html = rows.length ? rows.map(r => `<div class="hb"><div class="top"><span title="${esc(r.name)}">${esc(r.name)}</span><span>${cmp(r.v)} · ${pct(r.v / tot, 0)}</span></div>
+    <div class="tr"><i data-w="${(r.v / max * 100).toFixed(1)}" style="background:${r.c || color}"></i></div></div>`).join('')
+    : '<div class="empty" style="padding:30px 0">No data in this range</div>';
+  const el = $(id); if (el._h === html) return; el.innerHTML = html; el._h = html;
+  requestAnimationFrame(() => el.querySelectorAll('.tr i').forEach(i => i.style.width = i.dataset.w + '%'));
+}
+function drawShares(A) {
+  const cmds = [...A.cmds.entries()].sort((a, b) => b[1] - a[1]), top = cmds.slice(0, 5).map(([name, v]) => ({name, v}));
+  const rest = cmds.slice(5).reduce((s, [, v]) => s + v, 0); if (rest) top.push({name: `other (${cmds.length - 5})`, v: rest, c: C.dim2});
+  hbars('#b-cmd', top, C.saved);
+  hbars('#b-stage', [...A.stages.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 6)
+    .map(([k, v]) => ({name: STAGE_NAMES[k] || k, v, c: k === 'unknown' ? C.dim2 : C.saved})), C.saved);
+}
+
+// ---------------- loop ----------------
+let last = performance.now(), lastAgg = 0, lastTip = 0;
+function loop(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  if (S.dirty || now - lastAgg > 2000) {
+    S.A = aggregate(); lastAgg = now; S.dirty = false;
+    if (S.visible) { drawSav(S.A); drawUse(S.A); drawShares(S.A); }
+  }
+  if (S.visible) { drawKpis(S.A); drawFlow(dt, S.A);
+    const u = (Date.now() - S.opened) / 1000 | 0;
+    $('#uptime').textContent = [u / 3600 | 0, (u / 60 | 0) % 60, u % 60].map(v => String(v).padStart(2, '0')).join(':'); }
+  if (now - lastTip > 10000 && S.A) { lastTip = now;
+    send({t: 'tip', v: `PREZ · ${S.cfg && S.cfg.paused ? 'paused' : 'running'}\nSaved this session: ${fmt(S.A.ses)} tokens\nAll time: ${fmt(S.A.all)} tokens`}); }
+  requestAnimationFrame(loop);
+}
+legend();
+addEventListener('resize', () => S.dirty = true);
+requestAnimationFrame(loop);
+send({t: 'ready'});
+</script>
+</body>
+</html>

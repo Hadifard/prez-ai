@@ -1,7 +1,7 @@
 //! Live data for the window.
 //!
 //! Two sources, both followed like `tail -f`:
-//! - sqz's own `stats.jsonl`: every compression (before/after tokens, stages).
+//! - prez's own `stats.jsonl`: every compression (before/after tokens, stages).
 //! - Claude Code's session logs (`~/.claude/projects/**/*.jsonl`): the real
 //!   token usage of every model response (input, output, cache read/write).
 //!
@@ -19,26 +19,7 @@ const HISTORY: Duration = Duration::from_secs(7 * 24 * 3600);
 /// Read at most this much of the end of one log at start.
 const MAX_INITIAL_BYTES: u64 = 48 * 1024 * 1024;
 
-pub fn sqz_home() -> PathBuf {
-    if let Some(dir) = std::env::var_os("SQZ_HOME") {
-        return PathBuf::from(dir);
-    }
-    // On Windows: %USERPROFILE%\.sqz (like ~/.cargo). Not %LOCALAPPDATA%, which
-    // packaged apps (such as the Claude desktop app) redirect to a private copy.
-    if cfg!(windows) {
-        if let Some(dir) = std::env::var_os("USERPROFILE") {
-            return PathBuf::from(dir).join(".sqz");
-        }
-    }
-    if let Some(dir) = std::env::var_os("XDG_DATA_HOME") {
-        return PathBuf::from(dir).join("sqz");
-    }
-    user_home().join(".local").join("share").join("sqz")
-}
-
-pub fn user_home() -> PathBuf {
-    PathBuf::from(std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).unwrap_or_default())
-}
+pub use prez_core::settings::{home as prez_home, user_home};
 
 /// Follows one append-only file.
 struct Tail {
@@ -105,7 +86,7 @@ pub struct Feed {
 impl Feed {
     pub fn new() -> Self {
         Self {
-            stats: Tail::new(sqz_home().join("stats.jsonl"), 0),
+            stats: Tail::new(prez_home().join("stats.jsonl"), 0),
             projects_dir: user_home().join(".claude").join("projects"),
             logs: HashMap::new(),
             skipped: Default::default(),
@@ -115,15 +96,15 @@ impl Feed {
         }
     }
 
-    /// Call 1: sqz history (fast, so the window fills at once).
+    /// Call 1: prez history (fast, so the window fills at once).
     /// Call 2: Claude usage history (can take a few seconds).
     /// Later calls: what is new. None when nothing changed.
     pub fn poll(&mut self) -> Option<Value> {
         let stage = self.stage;
         self.stage = (stage + 1).min(2);
-        let sqz: Vec<Value> = self.stats.lines().iter().filter_map(|l| serde_json::from_str(l).ok()).collect();
+        let prez: Vec<Value> = self.stats.lines().iter().filter_map(|l| serde_json::from_str(l).ok()).collect();
         if stage == 0 {
-            return Some(json!({"type": "init", "now": now_ms(), "sqz": sqz, "claude": [], "claude_loaded": false}));
+            return Some(json!({"type": "init", "now": now_ms(), "prez": prez, "claude": [], "claude_loaded": false}));
         }
         let first = stage == 1;
 
@@ -150,16 +131,26 @@ impl Feed {
             }
         }
 
-        if !first && sqz.is_empty() && fresh.is_empty() {
+        if !first && prez.is_empty() && fresh.is_empty() {
             return None;
         }
         Some(json!({
             "type": if first { "init" } else { "delta" },
             "claude_loaded": true,
             "now": now_ms(),
-            "sqz": sqz,
+            "prez": prez,
             "claude": fresh.into_values().collect::<Vec<_>>(),
         }))
+    }
+
+    /// Start the counters from zero. The old stats are kept as
+    /// `stats-archive-<time>.jsonl`, not deleted.
+    pub fn reset_stats(&mut self) -> bool {
+        let dir = prez_home();
+        let cur = dir.join("stats.jsonl");
+        let ok = !cur.exists() || fs::rename(&cur, dir.join(format!("stats-archive-{}.jsonl", now_ms()))).is_ok();
+        self.stats = Tail::new(cur, 0);
+        ok
     }
 
     fn scan_logs(&mut self, first: bool) {
@@ -262,10 +253,10 @@ pub fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
-/// Whether the sqz PostToolUse hook is in the user's Claude Code settings.
+/// Whether the prez PostToolUse hook is in the user's Claude Code settings.
 pub fn hook_installed() -> bool {
     fs::read_to_string(user_home().join(".claude").join("settings.json"))
-        .map(|s| s.contains("sqz") && s.contains("hook post"))
+        .map(|s| s.contains("prez.exe' hook post") || s.contains("/prez' hook post"))
         .unwrap_or(false)
 }
 

@@ -1,11 +1,11 @@
 //! Claude Code hooks.
 //!
 //! `post` (default, PostToolUse on Bash/PowerShell): the command runs exactly as
-//! Claude wrote it; sqz only replaces the output Claude reads, through
+//! Claude wrote it; prez only replaces the output Claude reads, through
 //! `updatedToolOutput`. Permission rules are never affected.
 //!
 //! `pre` (optional, PreToolUse on Bash): RTK-style command rewrite through
-//! `sqz run`, which also compresses failing commands (Claude Code reports a
+//! `prez run`, which also compresses failing commands (Claude Code reports a
 //! non-zero exit as a failure, whose output PostToolUse cannot replace).
 //! Claude Code checks permission rules against the rewritten command, so this
 //! mode is opt-in.
@@ -15,7 +15,8 @@
 
 use crate::{rewrite, store};
 use serde_json::{json, Value};
-use sqz_core::{compress, estimate, Options};
+use prez_core::settings::Config;
+use prez_core::{compress, estimate, Options};
 use std::io::Read;
 
 /// Outputs below this many tokens are left alone: little to gain, and an
@@ -36,7 +37,7 @@ pub fn pre() {
     }
 }
 
-pub fn post_response(input: &Value, sqz: &str) -> Option<Value> {
+pub fn post_response(input: &Value, prez: &str) -> Option<Value> {
     let tool = input.get("tool_name")?.as_str()?;
     if tool != "Bash" && tool != "PowerShell" {
         return None;
@@ -57,7 +58,14 @@ pub fn post_response(input: &Value, sqz: &str) -> Option<Value> {
         return None;
     }
 
-    let max_tokens = budget();
+    let config = Config::load();
+    let project = input.get("cwd").and_then(Value::as_str).unwrap_or("");
+    if config.paused {
+        // Paused: output reaches Claude unchanged; the app shows it as bypass flow.
+        store::record(&label(command), before, before, store::Extra { source: "bypass", project, stages: &[] });
+        return None;
+    }
+    let max_tokens = config.budget();
     let out = compress(stdout, &Options { max_tokens });
     let err = compress(stderr, &Options { max_tokens: (max_tokens / 2).max(200) });
     if out.text == stdout && err.text == stderr {
@@ -69,7 +77,7 @@ pub fn post_response(input: &Value, sqz: &str) -> Option<Value> {
         let full = if stderr.is_empty() { stdout.to_string() } else { format!("{stdout}\n--- stderr ---\n{stderr}") };
         let id = store::save_blob(&full).ok()?;
         new_stdout.push_str(&format!(
-            "\n[sqz: output shortened ~{before}→~{} tokens. Full output: {sqz} show {id}]\n",
+            "\n[prez: output shortened ~{before}→~{} tokens. Full output: {prez} show {id}]\n",
             out.tokens_out + err.tokens_out
         ));
     }
@@ -77,7 +85,6 @@ pub fn post_response(input: &Value, sqz: &str) -> Option<Value> {
     if after >= before {
         return None;
     }
-    let project = input.get("cwd").and_then(Value::as_str).unwrap_or("");
     let stages: Vec<_> = out.stages.iter().chain(&err.stages).cloned().collect();
     store::record(&label(command), before, after, store::Extra { source: "hook", project, stages: &stages });
 
@@ -92,7 +99,7 @@ pub fn post_response(input: &Value, sqz: &str) -> Option<Value> {
     }))
 }
 
-pub fn pre_response(input: &Value, sqz: &str) -> Option<Value> {
+pub fn pre_response(input: &Value, prez: &str) -> Option<Value> {
     if input.get("tool_name")?.as_str()? != "Bash" {
         return None;
     }
@@ -104,30 +111,30 @@ pub fn pre_response(input: &Value, sqz: &str) -> Option<Value> {
     if skip_command(command) {
         return None;
     }
-    let rewritten = rewrite::rewrite(command, sqz)?;
+    let rewritten = rewrite::rewrite(command, prez)?;
     let mut updated = tool_input.clone();
     updated.insert("command".into(), Value::String(rewritten));
     Some(json!({
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
-            "permissionDecisionReason": "sqz: output will be compressed",
+            "permissionDecisionReason": "prez: output will be compressed",
             "updatedInput": Value::Object(updated)
         }
     }))
 }
 
-/// Commands whose output must reach Claude exactly: file contents, sqz itself,
+/// Commands whose output must reach Claude exactly: file contents, prez itself,
 /// and anything the user or Claude marked raw.
 fn skip_command(command: &str) -> bool {
-    if std::env::var_os("SQZ_DISABLE").is_some() || command.contains("SQZ_RAW=1") {
+    if std::env::var_os("PREZ_DISABLE").is_some() || command.contains("PREZ_RAW=1") {
         return true;
     }
-    let calls_sqz = command.split_whitespace().any(|w| {
+    let calls_prez = command.split_whitespace().any(|w| {
         let w = w.trim_matches(['\'', '"', '&', '(', ')']);
         let base = w.rsplit(['/', '\\']).next().unwrap_or(w).to_ascii_lowercase();
-        base == "sqz" || base == "sqz.exe"
+        matches!(base.as_str(), "prez" | "prez.exe" | "sqz" | "sqz.exe")
     });
-    if calls_sqz {
+    if calls_prez {
         return true;
     }
     // The program whose output we would see: the last stage of a pipeline or chain.
@@ -156,10 +163,6 @@ fn skip_command(command: &str) -> bool {
     )
 }
 
-fn budget() -> usize {
-    std::env::var("SQZ_MAX_TOKENS").ok().and_then(|v| v.parse().ok()).unwrap_or(2500)
-}
-
 fn label(command: &str) -> String {
     let words: Vec<&str> = command.split_whitespace().filter(|w| !w.contains('=')).take(2).collect();
     match words.as_slice() {
@@ -171,7 +174,7 @@ fn label(command: &str) -> String {
 
 /// How Claude should call this binary in the shell its tool uses.
 fn self_invocation(input: &Value) -> String {
-    let exe = std::env::current_exe().map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_else(|_| "sqz".into());
+    let exe = std::env::current_exe().map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_else(|_| "prez".into());
     let quoted = format!("'{}'", exe.replace('\'', "'\\''"));
     if input.get("tool_name").and_then(Value::as_str) == Some("PowerShell") {
         format!("& {quoted}")
@@ -210,35 +213,35 @@ mod tests {
 
     #[test]
     fn post_replaces_noisy_output_and_keeps_shape() {
-        std::env::set_var("SQZ_HOME", std::env::temp_dir().join("sqz-test-home"));
-        let out = post_response(&bash_post("cargo build", &noisy()), "'sqz'").expect("should compress");
+        std::env::set_var("PREZ_HOME", std::env::temp_dir().join("prez-test-home"));
+        let out = post_response(&bash_post("cargo build", &noisy()), "'prez'").expect("should compress");
         let u = &out["hookSpecificOutput"]["updatedToolOutput"];
         assert_eq!(out["hookSpecificOutput"]["hookEventName"], "PostToolUse");
         assert_eq!(u["interrupted"], false);
         assert_eq!(u["isImage"], false);
         let text = u["stdout"].as_str().unwrap();
         assert!(text.contains("error[E0308]"));
-        assert!(text.contains("'sqz' show "));
+        assert!(text.contains("'prez' show "));
         assert!(text.len() < noisy().len() / 4);
     }
 
     #[test]
     fn post_leaves_small_and_exact_outputs_alone() {
-        assert!(post_response(&bash_post("git status", "On branch main\nnothing to commit"), "'sqz'").is_none());
-        assert!(post_response(&bash_post("cat big.log", &noisy()), "'sqz'").is_none());
-        assert!(post_response(&bash_post("cargo build | head -50", &noisy()), "'sqz'").is_none());
-        assert!(post_response(&bash_post("'/x/sqz' show abc", &noisy()), "'sqz'").is_none());
-        assert!(post_response(&bash_post("SQZ_RAW=1 cargo build", &noisy()), "'sqz'").is_none());
+        assert!(post_response(&bash_post("git status", "On branch main\nnothing to commit"), "'prez'").is_none());
+        assert!(post_response(&bash_post("cat big.log", &noisy()), "'prez'").is_none());
+        assert!(post_response(&bash_post("cargo build | head -50", &noisy()), "'prez'").is_none());
+        assert!(post_response(&bash_post("'/x/prez' show abc", &noisy()), "'prez'").is_none());
+        assert!(post_response(&bash_post("PREZ_RAW=1 cargo build", &noisy()), "'prez'").is_none());
     }
 
     #[test]
     fn post_ignores_other_tools_and_error_strings() {
         let mut v = bash_post("cargo build", &noisy());
         v["tool_name"] = json!("Read");
-        assert!(post_response(&v, "'sqz'").is_none());
+        assert!(post_response(&v, "'prez'").is_none());
         let mut v = bash_post("cargo build", &noisy());
         v["tool_response"] = json!("Exit code 1\nboom");
-        assert!(post_response(&v, "'sqz'").is_none());
+        assert!(post_response(&v, "'prez'").is_none());
     }
 
     #[test]
@@ -247,9 +250,9 @@ mod tests {
             "tool_name": "Bash",
             "tool_input": {"command": "cargo test", "description": "run tests", "timeout": 120000}
         });
-        let out = pre_response(&input, "'sqz'").unwrap();
+        let out = pre_response(&input, "'prez'").unwrap();
         let u = &out["hookSpecificOutput"]["updatedInput"];
-        assert_eq!(u["command"], "'sqz' run -- cargo test");
+        assert_eq!(u["command"], "'prez' run -- cargo test");
         assert_eq!(u["description"], "run tests");
         assert_eq!(u["timeout"], 120000);
         assert!(out["hookSpecificOutput"].get("permissionDecision").is_none());
@@ -258,8 +261,8 @@ mod tests {
     #[test]
     fn pre_skips_background_and_unknown() {
         let bg = json!({"tool_name": "Bash", "tool_input": {"command": "cargo test", "run_in_background": true}});
-        assert!(pre_response(&bg, "'sqz'").is_none());
+        assert!(pre_response(&bg, "'prez'").is_none());
         let other = json!({"tool_name": "Bash", "tool_input": {"command": "echo hi"}});
-        assert!(pre_response(&other, "'sqz'").is_none());
+        assert!(pre_response(&other, "'prez'").is_none());
     }
 }

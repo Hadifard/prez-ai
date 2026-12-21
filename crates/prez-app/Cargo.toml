@@ -1,0 +1,19 @@
+[package]
+name = "prez-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "prez-app"
+path = "src/main.rs"
+
+[dependencies]
+prez-core = { path = "../prez-core" }
+serde_json.workspace = true
+tao = "0.38"
+wry = "0.58"
+tray-icon = "0.28"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Diagnostics_ToolHelp"] }

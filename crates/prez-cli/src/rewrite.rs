@@ -1,4 +1,4 @@
-//! Decide whether, and how, to route a shell command through `sqz run`.
+//! Decide whether, and how, to route a shell command through `prez run`.
 //!
 //! Conservative by design: a command is only rewritten when every part of
 //! it is understood. Anything with pipes, redirects (other than `2>&1`),
@@ -6,12 +6,12 @@
 //! command's meaning can never change. Only known noisy tools are wrapped,
 //! and long-running or interactive forms of them are skipped.
 //!
-//! The original text of each command is kept byte for byte; sqz only
-//! inserts `<sqz> run -- ` in front of it, so quoting is never re-done.
+//! The original text of each command is kept byte for byte; prez only
+//! inserts `<prez> run -- ` in front of it, so quoting is never re-done.
 
-/// Rewrite `cmd`, using `sqz` (already shell-quoted) as the program to call.
+/// Rewrite `cmd`, using `prez` (already shell-quoted) as the program to call.
 /// Returns None when the command should run untouched.
-pub fn rewrite(cmd: &str, sqz: &str) -> Option<String> {
+pub fn rewrite(cmd: &str, prez: &str) -> Option<String> {
     let segments = split(cmd)?;
     let mut out = String::with_capacity(cmd.len() + 32);
     let mut changed = false;
@@ -20,7 +20,7 @@ pub fn rewrite(cmd: &str, sqz: &str) -> Option<String> {
         if let Some(at) = wrap_point(&cmd[seg.start..seg.end]) {
             let insert = seg.start + at;
             out.push_str(&cmd[last..insert]);
-            out.push_str(sqz);
+            out.push_str(prez);
             out.push_str(" run -- ");
             last = insert;
             changed = true;
@@ -70,7 +70,7 @@ fn split(cmd: &str) -> Option<Vec<Segment>> {
             b'`' | b'(' | b')' | b'{' | b'}' | b'<' => return None,
             b'$' if b.get(i + 1) == Some(&b'(') => return None,
             b'>' => {
-                // Only `2>&1` is allowed: sqz captures both streams anyway.
+                // Only `2>&1` is allowed: prez captures both streams anyway.
                 if i >= 1 && b[i - 1] == b'2' && b.get(i + 1) == Some(&b'&') && b.get(i + 2) == Some(&b'1') {
                     i += 3;
                     continue;
@@ -143,7 +143,7 @@ fn words(seg: &str) -> Vec<(usize, String)> {
     out
 }
 
-/// Byte offset inside `seg` where `sqz run -- ` should be inserted, if this
+/// Byte offset inside `seg` where `prez run -- ` should be inserted, if this
 /// command should be wrapped.
 fn wrap_point(seg: &str) -> Option<usize> {
     let ws = words(seg);
@@ -257,7 +257,7 @@ fn finite_script(s: &str) -> bool {
 mod tests {
     use super::*;
 
-    const S: &str = "'/x/sqz'";
+    const S: &str = "'/x/prez'";
 
     fn rw(c: &str) -> Option<String> {
         rewrite(c, S)
@@ -265,16 +265,16 @@ mod tests {
 
     #[test]
     fn wraps_simple_commands() {
-        assert_eq!(rw("git status").as_deref(), Some("'/x/sqz' run -- git status"));
-        assert_eq!(rw("cargo test -p core 2>&1").as_deref(), Some("'/x/sqz' run -- cargo test -p core 2>&1"));
-        assert_eq!(rw("python -m pytest -q").as_deref(), Some("'/x/sqz' run -- python -m pytest -q"));
+        assert_eq!(rw("git status").as_deref(), Some("'/x/prez' run -- git status"));
+        assert_eq!(rw("cargo test -p core 2>&1").as_deref(), Some("'/x/prez' run -- cargo test -p core 2>&1"));
+        assert_eq!(rw("python -m pytest -q").as_deref(), Some("'/x/prez' run -- python -m pytest -q"));
     }
 
     #[test]
     fn keeps_quotes_verbatim() {
         assert_eq!(
             rw(r#"git commit -m "fix: it's done && more""#).as_deref(),
-            Some(r#"'/x/sqz' run -- git commit -m "fix: it's done && more""#)
+            Some(r#"'/x/prez' run -- git commit -m "fix: it's done && more""#)
         );
     }
 
@@ -282,13 +282,13 @@ mod tests {
     fn wraps_each_part_of_a_chain() {
         assert_eq!(
             rw("cd app && npm test; git status").as_deref(),
-            Some("cd app && '/x/sqz' run -- npm test; '/x/sqz' run -- git status")
+            Some("cd app && '/x/prez' run -- npm test; '/x/prez' run -- git status")
         );
     }
 
     #[test]
     fn keeps_env_prefix_in_front() {
-        assert_eq!(rw("RUST_LOG=debug cargo test").as_deref(), Some("RUST_LOG=debug '/x/sqz' run -- cargo test"));
+        assert_eq!(rw("RUST_LOG=debug cargo test").as_deref(), Some("RUST_LOG=debug '/x/prez' run -- cargo test"));
     }
 
     #[test]
@@ -322,7 +322,7 @@ mod tests {
             "python script.py",
             "cat README.md",
             "echo hi",
-            "sqz run -- git status",
+            "prez run -- git status",
             "rtk git status",
             "docker compose up",
         ] {

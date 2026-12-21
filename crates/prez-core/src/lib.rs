@@ -1,4 +1,4 @@
-//! sqz-core: generic output compression for LLM context windows.
+//! prez-core: generic output compression for LLM context windows.
 //!
 //! Pipeline:
 //! 1. `ansi::clean`        escapes, `\r` redraws, control chars        (lossless for meaning)
@@ -14,6 +14,7 @@
 pub mod ansi;
 pub mod budget;
 pub mod collapse;
+pub mod settings;
 pub mod signal;
 pub mod stack;
 pub mod tokens;

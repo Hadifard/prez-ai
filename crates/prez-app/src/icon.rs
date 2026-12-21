@@ -1,5 +1,5 @@
-//! The app icon, drawn in code: a violet-to-teal rounded square with three
-//! bars that get shorter (output being squeezed).
+//! The app icon, drawn in code: a graphite square with three bars that get
+//! shorter (output being squeezed), the last one in the accent colour.
 
 /// RGBA pixels, `size` x `size`, top row first.
 pub fn rgba(size: u32) -> Vec<u8> {
@@ -40,16 +40,15 @@ fn sample(x: f32, y: f32) -> Option<(f32, f32, f32)> {
     }
     // Bars: centered, shrinking.
     let bars = [(0.30, 0.66), (0.47, 0.46), (0.64, 0.24)];
-    for (cy, w) in bars {
-        let h = 0.095;
+    for (i, (cy, w)) in bars.into_iter().enumerate() {
+        let h = 0.1;
         if in_round_rect(x, y, 0.5 - w / 2.0, cy - h / 2.0, 0.5 + w / 2.0, cy + h / 2.0, h / 2.0) {
-            return Some((255.0, 255.0, 255.0));
+            return Some(if i == 2 { (61.0, 214.0, 160.0) } else { (226.0, 230.0, 236.0) });
         }
     }
-    // Background gradient: violet (top-left) to teal (bottom-right).
-    let t = ((x + y) / 2.0).clamp(0.0, 1.0);
-    let (a, b) = ((124.0, 77.0, 255.0), (0.0, 210.0, 180.0));
-    Some((a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, a.2 + (b.2 - a.2) * t))
+    // Background: graphite, slightly lighter at the top.
+    let t = y.clamp(0.0, 1.0);
+    Some((34.0 - 12.0 * t, 38.0 - 13.0 * t, 46.0 - 15.0 * t))
 }
 
 fn in_round_rect(x: f32, y: f32, x0: f32, y0: f32, x1: f32, y1: f32, r: f32) -> bool {
