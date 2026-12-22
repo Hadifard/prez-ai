@@ -47,7 +47,7 @@ jobs:
           path: ${{ matrix.name }}.*
   # Both macOS builds on one machine: GitHub's Mac runners are often scarce.
   macos:
-    runs-on: macos-latest
+    runs-on: macos-15-intel  # Apple Silicon runners are often out of capacity; this one cross-compiles aarch64 too
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
