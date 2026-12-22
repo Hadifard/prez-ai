@@ -2,6 +2,14 @@
 
 PREZ by Hadi Sarhangi Fard · https://github.com/Hadifard/prez-ai
 
+## Unreleased
+
+- Dashboard: the first card shows tokens saved over the chosen range (1h … 1y), matching the SAVING percentage;
+  the all-time total moves to its subline. When a range reaches back before PREZ's first record, SAVING says
+  "all PREZ data · since …" instead of implying more history. Range changes show new numbers at once.
+- Context avoided now counts LLM input only from the time PREZ was recording, so longer ranges no longer
+  understate it.
+
 ## 0.2.0 (2026-12-22)
 
 - **One-file installers for every system:** `PREZ-Setup-Windows-x64.exe`, `-x86.exe` (32-bit) and `-arm64.exe`
