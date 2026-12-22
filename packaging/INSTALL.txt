@@ -1,0 +1,33 @@
+PREZ @VERSION@ - token-saving output compression for AI coding agents
+by Hadi Sarhangi Fard · https://github.com/Hadifard/prez-ai · https://www.linkedin.com/in/hadi-sarhangi-fard-mech-eng
+
+Open ONE file, the one for your computer:
+
+  Windows 10/11, 64-bit (most PCs) ... PREZ-Setup-Windows-x64.exe    double-click, then Yes
+  Windows 32-bit ..................... PREZ-Setup-Windows-x86.exe    double-click, then Yes
+  Windows on ARM (Snapdragon) ........ PREZ-Setup-Windows-arm64.exe  double-click, then Yes
+  macOS (Intel or Apple M1-M4) ....... PREZ-@VERSION@-macOS.pkg      double-click (if blocked: right-click > Open)
+  Linux, any distribution ............ PREZ-Installer-Linux.sh       in a terminal:  sh PREZ-Installer-Linux.sh
+  Ubuntu / Debian .................... prez_@VERSION@_amd64.deb      sudo apt install ./prez_@VERSION@_amd64.deb ; prez init
+  Fedora / RHEL ...................... prez-@VERSION@-1.x86_64.rpm   sudo dnf install ./prez-@VERSION@-1.x86_64.rpm ; prez init
+
+Which Windows do I have?  Settings > System > About > "System type".
+"Windows protected your PC"?  The installer is not code-signed yet: click "More info" > "Run anyway".
+After installing, restart Claude Code. Windows: uninstall from Settings > Apps > PREZ.
+The "other files" folder has portable zips and archives; SHA256SUMS.txt has the checksums.
+
+----------------------------------------------------------------------------------------------
+
+راهنمای نصب PREZ نسخهٔ @VERSION@
+
+فقط یک فایل را، متناسب با رایانهٔ خود، باز کنید:
+
+  ویندوز ۱۰/۱۱ معمولی (۶۴ بیتی)   PREZ-Setup-Windows-x64.exe    دوبار کلیک، سپس Yes
+  ویندوز ۳۲ بیتی                  PREZ-Setup-Windows-x86.exe    دوبار کلیک، سپس Yes
+  ویندوز روی پردازندهٔ ARM         PREZ-Setup-Windows-arm64.exe  دوبار کلیک، سپس Yes
+  مک (اینتل یا M1 تا M4)           PREZ-@VERSION@-macOS.pkg      دوبار کلیک (اگر جلویش را گرفت: راست‌کلیک > Open)
+  لینوکس                          PREZ-Installer-Linux.sh       در ترمینال:  sh PREZ-Installer-Linux.sh
+
+نوع ویندوز: Settings > System > About > System type
+اگر پیام «Windows protected your PC» آمد، روی More info و بعد Run anyway بزنید (فایل هنوز امضای دیجیتال ندارد).
+بعد از نصب، Claude Code را یک بار ببندید و دوباره باز کنید. حذف در ویندوز: Settings > Apps > PREZ

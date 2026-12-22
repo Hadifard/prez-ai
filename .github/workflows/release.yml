@@ -115,6 +115,7 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y rpm
           sh packaging/linux-packages.sh "$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)" dist
+          sed "s/@VERSION@/$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)/g" packaging/INSTALL.txt > dist/INSTALL.txt
       - name: Checksums
         run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
       - name: Notes
