@@ -2,6 +2,29 @@
 
 PREZ by Hadi Sarhangi Fard · https://github.com/Hadifard/prez-ai
 
+## 0.2.0 (2026-12-22)
+
+- **One-file installers for every system:** `PREZ-Setup-Windows-x64.exe`, `-x86.exe` (32-bit) and `-arm64.exe`
+  (double-click, confirm; registers in *Settings → Apps* with an uninstaller), a universal macOS `.pkg`, a one-file
+  Linux installer (x64 and ARM64), `.deb` and `.rpm` packages, plus portable zips and tar.gz archives.
+- Windows uninstall removes the program, shortcuts, autostart and every PREZ hook, and keeps the savings history.
+
+- **More agents:** hooks for OpenAI Codex (CLI and app), GitHub Copilot CLI and Google Antigravity (Gemini):
+  `prez init --agent codex|copilot|antigravity`. Shell output is compressed before the model reads it; the
+  command itself runs unchanged.
+- The dashboard opens when Claude, Codex, the ChatGPT app, Copilot CLI or Antigravity starts.
+- Event log: LLM rows show the provider, the model and its effort (`Claude Opus 5.5 · med`); PREZ rows show
+  which agent the output came from.
+- Process view: the compressor columns are numbered 1–8, with a small legend.
+- The *all time* and *this session* cards are drawn as two dimly lit ship basement rooms; the RESET button is
+  bolted to the facing wall with four screws and an exposed conduit.
+- Event log: keeps the last 500 rows (scroll down); shows PREZ first and then rotates PREZ → LLM → ALL every
+  10 seconds (paused while the pointer is over it). LLM rows show in SAVED how much smaller PREZ made that request.
+- Savings chart: green (saved) and brick (sent to the LLM).
+- Dashboard: RESET button resets only this session's counters; ranges 1h/24h/7d/1m/1y (default 24h) apply at once;
+  fixed time buckets, so past bars no longer move; pipe particles follow the real flow and saved share; the
+  word "Claude" is replaced by "LLM" in the UI.
+
 ## 0.1.1 (2026-12-22)
 
 - **Fix: almost nothing was compressed in real work.** Any command chain containing `cat`, `sed -n`, `head` and

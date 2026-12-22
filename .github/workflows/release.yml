@@ -1,72 +1,109 @@
 # PREZ · https://github.com/Hadifard/prez-ai · by Hadi Sarhangi Fard (https://github.com/Hadifard)
-# Push a tag like v0.1.0 to build every platform and publish a GitHub release.
+# Push a tag like v0.2.0 to build every platform and publish a GitHub release:
+#   Windows x64 / x86 / ARM64  PREZ-Setup-Windows-<arch>.exe (one-file installer) and a portable zip
+#   Linux x64 / ARM64          PREZ-Installer-Linux.sh, .deb, .rpm and tar.gz
+#   macOS Intel / Apple chip   PREZ-<version>-macOS.pkg (universal), PREZ-Installer-macOS.sh and tar.gz
 name: Release
+# Run it by hand (Actions → Release → Run workflow) for a trial build without publishing.
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
-  build:
+  windows:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, target: x86_64-pc-windows-msvc, name: prez-windows-x64, app: true }
-          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, name: prez-linux-x64, musl: true }
-          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, name: prez-linux-arm64, musl: true }
+          - { target: x86_64-pc-windows-msvc, arch: x64 }
+          - { target: i686-pc-windows-msvc, arch: x86 }
+          - { target: aarch64-pc-windows-msvc, arch: arm64 }
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Build CLI
+        run: cargo build --release -p prez-cli --target ${{ matrix.target }}
+      - name: Build dashboard and setup (prez.exe built in)
+        shell: pwsh
+        run: |
+          $env:PREZ_EMBED_CLI = "$pwd/target/${{ matrix.target }}/release/prez.exe"
+          cargo build --release -p prez-app --target ${{ matrix.target }}
+      - name: Package
+        shell: pwsh
+        run: |
+          $d = "target/${{ matrix.target }}/release"
+          New-Item -ItemType Directory pkg, out | Out-Null
+          Copy-Item "$d/prez-app.exe" "out/PREZ-Setup-Windows-${{ matrix.arch }}.exe"
+          Copy-Item "$d/prez.exe", "$d/prez-app.exe", README.md, LICENSE pkg/
+          Compress-Archive -Path pkg/* -DestinationPath "out/prez-windows-${{ matrix.arch }}.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-${{ matrix.arch }}
+          path: out/*
+
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, arch: x64 }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, arch: arm64 }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
-      - if: matrix.musl
-        run: sudo apt-get update && sudo apt-get install -y musl-tools
-      - name: Build CLI
-        run: cargo build --release -p prez-cli --target ${{ matrix.target }}
-      - name: Build dashboard
-        if: matrix.app
-        run: cargo build --release -p prez-app --target ${{ matrix.target }}
-      - name: Package (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $d = "target/${{ matrix.target }}/release"
-          New-Item -ItemType Directory pkg | Out-Null
-          Copy-Item "$d/prez.exe", "$d/prez-app.exe", README.md, LICENSE pkg/
-          Compress-Archive -Path pkg/* -DestinationPath "${{ matrix.name }}.zip"
-      - name: Package (Unix)
-        if: runner.os != 'Windows'
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: cargo build --release -p prez-cli --target ${{ matrix.target }}
+      - name: Package
         run: |
           mkdir pkg && cp target/${{ matrix.target }}/release/prez README.md LICENSE pkg/
-          tar -czf ${{ matrix.name }}.tar.gz -C pkg .
+          tar -czf prez-linux-${{ matrix.arch }}.tar.gz -C pkg .
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.name }}
-          path: ${{ matrix.name }}.*
-  # Both macOS builds on one machine: GitHub's Mac runners are often scarce.
+          name: linux-${{ matrix.arch }}
+          path: prez-linux-${{ matrix.arch }}.tar.gz
+
+  # Both macOS builds on one machine: GitHub's Apple Silicon runners are often out of capacity,
+  # and the Intel runner cross-compiles for Apple Silicon.
   macos:
-    runs-on: macos-15-intel  # Apple Silicon runners are often out of capacity; this one cross-compiles aarch64 too
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin, x86_64-apple-darwin
-      - name: Build and package
+      - name: Build
         run: |
+          for t in aarch64-apple-darwin x86_64-apple-darwin; do cargo build --release -p prez-cli --target $t; done
+      - name: Package
+        run: |
+          ver=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2); mkdir out
           for t in aarch64-apple-darwin:arm64 x86_64-apple-darwin:x64; do
             target=${t%%:*}; arch=${t##*:}
-            cargo build --release -p prez-cli --target $target
             rm -rf pkg && mkdir pkg && cp target/$target/release/prez README.md LICENSE pkg/
-            tar -czf prez-macos-$arch.tar.gz -C pkg .
+            tar -czf out/prez-macos-$arch.tar.gz -C pkg .
           done
+          # one program for both Intel and Apple chips
+          lipo -create -output prez target/aarch64-apple-darwin/release/prez target/x86_64-apple-darwin/release/prez
+          mkdir -p root/usr/local/bin scripts && cp prez root/usr/local/bin/prez
+          cp packaging/macos-postinstall scripts/postinstall && chmod 755 scripts/postinstall root/usr/local/bin/prez
+          pkgbuild --root root --identifier io.github.hadifard.prez --version "$ver" --install-location / \
+            --scripts scripts "out/PREZ-$ver-macOS.pkg"
+          sh packaging/make-installer.sh macos "$ver" out/PREZ-Installer-macOS.sh prez
       - uses: actions/upload-artifact@v4
         with:
-          name: prez-macos
-          path: prez-macos-*.tar.gz
+          name: macos
+          path: out/*
+
   release:
-    needs: [build, macos]
+    needs: [windows, linux, macos]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -74,13 +111,23 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - name: Linux packages and installer
+        run: |
+          sudo apt-get update && sudo apt-get install -y rpm
+          sh packaging/linux-packages.sh "$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)" dist
       - name: Checksums
         run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
       - name: Notes
+        if: startsWith(github.ref, 'refs/tags/')
         run: |
           f="docs/releases/${GITHUB_REF_NAME}.md"
           if [ -f "$f" ]; then cp "$f" notes.md; else echo "PREZ ${GITHUB_REF_NAME}" > notes.md; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: all-files
+          path: dist/*
       - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
         with:
           name: PREZ ${{ github.ref_name }}
           body_path: notes.md

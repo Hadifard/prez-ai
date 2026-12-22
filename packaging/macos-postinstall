@@ -1,0 +1,9 @@
+#!/bin/sh
+# PREZ · https://github.com/Hadifard/prez-ai · by Hadi Sarhangi Fard (https://github.com/Hadifard)
+# Runs after the macOS .pkg has put prez in /usr/local/bin: set up Claude Code for the signed-in user.
+user=$(stat -f%Su /dev/console 2>/dev/null)
+if [ -n "$user" ] && [ "$user" != root ]; then
+  home=$(dscl . -read "/Users/$user" NFSHomeDirectory 2>/dev/null | awk '{print $2}')
+  sudo -u "$user" HOME="$home" /usr/local/bin/prez init >/dev/null 2>&1 || true
+fi
+exit 0

@@ -23,7 +23,6 @@ use prez_core::settings::{self, Config};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -49,14 +48,20 @@ enum UserEvent {
 }
 
 fn main() {
-    // `--install`, or a double-click on the copy unpacked from a release zip
-    // (prez.exe next to it, outside ~/.prez/bin): install, then the installed
-    // copy is started by the Task Scheduler.
-    if std::env::args().any(|a| a == "--install") || (install::is_unpacked_release() && !std::env::args().any(|a| a == "--no-install" || a == "--background")) {
-        install::run();
+    // Setup: `--install` (silent), or a double-click on PREZ-Setup-*.exe or on
+    // the copy unpacked from a release zip (asks first). The installed copy is
+    // then started by the Task Scheduler. `--uninstall` comes from Settings → Apps.
+    let args: Vec<String> = std::env::args().collect();
+    let has = |f: &str| args.iter().any(|a| a == f);
+    if has("--uninstall") {
+        install::uninstall(!has("--quiet"));
         return;
     }
-    let background = std::env::args().any(|a| a == "--background");
+    if has("--install") || (install::is_installer() && !has("--no-install") && !has("--background")) {
+        install::run(!has("--install"));
+        return;
+    }
+    let background = has("--background");
 
     // Single instance: if PREZ already runs, ask it to show itself and leave.
     let listener = match TcpListener::bind(("127.0.0.1", INSTANCE_PORT)) {
@@ -142,8 +147,8 @@ fn main() {
     });
 
     let proxy = event_loop.create_proxy();
-    let reset_flag = Arc::new(AtomicBool::new(false));
-    let session_start = feed::now_ms();
+    // "This session" starts when the app starts, or at the last RESET.
+    let mut session_start = feed::now_ms();
     let mut started = false;
     // Tracked here: Window::is_visible() can report false for a maximized window.
     let mut shown = !background;
@@ -183,7 +188,7 @@ fn main() {
                         started = true;
                         push_config(&webview, &Config::load(), Some(session_start));
                         let _ = webview.evaluate_script(&format!("prez.visible({shown})"));
-                        start_feed(proxy.clone(), reset_flag.clone());
+                        start_feed(proxy.clone());
                     }
                     "run" | "pause" => {
                         let mut c = Config::load();
@@ -198,7 +203,11 @@ fn main() {
                         let _ = c.save();
                         push_config(&webview, &c, None);
                     }
-                    "reset" => reset_flag.store(true, Ordering::SeqCst),
+                    "reset" => {
+                        // Only the session counters start again; the history and all-time totals stay.
+                        session_start = feed::now_ms();
+                        push_config(&webview, &Config::load(), Some(session_start));
+                    }
                     "install-hook" => {
                         let p = proxy.clone();
                         thread::spawn(move || {
@@ -273,18 +282,11 @@ fn push_config(webview: &wry::WebView, c: &Config, session_start: Option<u64>) {
 }
 
 /// Follow both data sources and push changes to the page.
-fn start_feed(proxy: EventLoopProxy<UserEvent>, reset: Arc<AtomicBool>) {
+fn start_feed(proxy: EventLoopProxy<UserEvent>) {
     thread::spawn(move || {
         let mut feed = feed::Feed::new();
         let mut last_hook = Instant::now() - Duration::from_secs(60);
         loop {
-            if reset.swap(false, Ordering::SeqCst) {
-                let ok = feed.reset_stats();
-                let js = format!("prez.resetDone({ok}, {})", feed::now_ms());
-                if proxy.send_event(UserEvent::Script(js)).is_err() {
-                    return;
-                }
-            }
             if last_hook.elapsed() > Duration::from_secs(4) {
                 let js = format!("prez.hook({})", feed::hook_installed());
                 if proxy.send_event(UserEvent::Script(js)).is_err() {

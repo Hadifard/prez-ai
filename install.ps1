@@ -13,7 +13,8 @@
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $repo = 'Hadifard/prez-ai'
-$url = "https://github.com/$repo/releases/latest/download/prez-windows-x64.zip"
+$arch = switch ($env:PROCESSOR_ARCHITECTURE) { 'ARM64' { 'arm64' } 'x86' { if ($env:PROCESSOR_ARCHITEW6432 -eq 'AMD64') { 'x64' } else { 'x86' } } default { 'x64' } }
+$url = "https://github.com/$repo/releases/latest/download/prez-windows-$arch.zip"
 $tmp = Join-Path $env:TEMP ("prez-install-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tmp | Out-Null
 try {

@@ -25,7 +25,7 @@
 <p align="center">
   <b>83% fewer tokens</b> on a public benchmark of everyday commands ·
   <b>70%</b> on the outputs it changed in 6 days of real use ·
-  works with <b>Claude Code, Codex, Gemini CLI, Cursor, Copilot, Windsurf</b> and any chat
+  works with <b>Claude Code, OpenAI Codex, GitHub Copilot CLI, Google Antigravity (Gemini)</b>, Cursor, Windsurf and any chat
 </p>
 
 <p align="center">
@@ -140,37 +140,51 @@ author's sessions (210 shell outputs over ~300 tokens, 544,923 tokens raw):
 
 ## Install
 
-### Windows
+Download **one file** for your system from the [latest release](https://github.com/Hadifard/prez-ai/releases/latest)
+and open it:
 
-Open PowerShell and run:
+| System | File | How |
+|---|---|---|
+| **Windows** 10/11, 64-bit (most PCs) | `PREZ-Setup-Windows-x64.exe` | double-click → **Yes** |
+| Windows 32-bit | `PREZ-Setup-Windows-x86.exe` | double-click → **Yes** |
+| Windows on ARM (Surface Pro X, Snapdragon) | `PREZ-Setup-Windows-arm64.exe` | double-click → **Yes** |
+| **macOS** (Intel and Apple M1–M4) | `PREZ-<version>-macOS.pkg` | double-click; if macOS blocks it: right-click → **Open** |
+| **Linux** x64 and ARM64, any distribution | `PREZ-Installer-Linux.sh` | `sh PREZ-Installer-Linux.sh` |
+| Ubuntu / Debian | `prez_<version>_amd64.deb` (`_arm64.deb`) | `sudo apt install ./prez_<version>_amd64.deb`, then `prez init` |
+| Fedora / RHEL / openSUSE | `prez-<version>-1.x86_64.rpm` (`.aarch64.rpm`) | `sudo dnf install ./prez-<version>-1.x86_64.rpm`, then `prez init` |
+
+Not sure which Windows you have? Settings → System → About → *System type*.
+
+The installers are not code-signed yet, so Windows may show *"Windows protected your PC"*: click **More info → Run
+anyway**. Each file's SHA-256 is in `SHA256SUMS.txt` of the release.
+
+On Windows, setup installs for your user only (no administrator rights) to `%USERPROFILE%\.prez\bin`, adds it to
+your `PATH`, sets up Claude Code, adds Start menu and desktop shortcuts, starts the dashboard (from then on it starts
+with Windows and whenever an AI agent opens) and adds **PREZ** to *Settings → Apps*, where you can uninstall it.
+
+Other files in each release: portable zips for Windows (`prez-windows-<arch>.zip`), `PREZ-Installer-macOS.sh`, and
+`tar.gz` archives of the `prez` command for macOS and Linux.
+
+### From a terminal
+
+Windows (PowerShell):
 
 ```powershell
 irm https://raw.githubusercontent.com/Hadifard/prez-ai/main/install.ps1 | iex
 ```
 
-Or download `prez-windows-x64.zip` from the [latest release](https://github.com/Hadifard/prez-ai/releases/latest),
-unzip it and **double-click `prez-app.exe`**. Either way PREZ:
-
-- installs to `%USERPROFILE%\.prez\bin` and adds it to your `PATH`,
-- sets up the Claude Code hooks,
-- adds Start menu and desktop shortcuts,
-- starts the dashboard. From then on it starts whenever Claude does, and with Windows.
-
-### macOS and Linux
+macOS and Linux:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Hadifard/prez-ai/main/install.sh | sh
 ```
-
-This installs the `prez` command to `~/.local/bin` and sets up the Claude Code hooks. Prebuilt binaries:
-macOS (Apple Silicon and Intel) and Linux (x64 and arm64, static).
 
 ### Then
 
 Restart Claude Code. That's it: there is nothing else to configure.
 
 ```sh
-prez --version     # prez 0.1.1
+prez --version     # prez 0.2.0
 prez gain          # tokens saved so far
 ```
 
@@ -191,19 +205,30 @@ When PREZ shortens an output, the model sees a last line like this and can fetch
 | Agent / model | How PREZ plugs in | Setup |
 |---|---|---|
 | **Claude Code** | Hook replaces tool output transparently | done by the installer (`prez init`) |
-| **OpenAI Codex CLI** | Instructions in `AGENTS.md` to run long commands through `prez run` | `prez init --agent codex` |
-| **Gemini CLI** | Instructions in `GEMINI.md` | `prez init --agent gemini` |
+| **OpenAI Codex** (CLI and the Codex app) | `PostToolUse` hook: the compressed output is sent back in place of the original | `prez init --agent codex` |
+| **GitHub Copilot CLI** | `postToolUse` hook, `modifiedResult` | `prez init --agent copilot` |
+| **Google Antigravity** (successor of Gemini CLI) | `PostToolUse` hook, `overwriteResult` | `prez init --agent antigravity` (or `gemini`) |
 | **Cursor** | Rule in `.cursor/rules/prez.mdc` | `prez init --agent cursor` |
-| **GitHub Copilot** (agent mode) | `.github/copilot-instructions.md` | `prez init --agent copilot` |
+| **GitHub Copilot in VS Code** (agent mode) | `.github/copilot-instructions.md` | `prez init --agent copilot-vscode` |
+| **Gemini CLI** (older) | Instructions in `GEMINI.md` | `prez init --agent gemini-md` |
 | **Windsurf** | `.windsurfrules` | `prez init --agent windsurf` |
 | Any agent that reads `AGENTS.md` | `AGENTS.md` | `prez init --agent agents` |
 | **Any chat**: ChatGPT, Gemini, Claude.ai, DeepSeek… | Compress logs before you paste them | `prez compress build.log` |
 | Any script or tool | Pipe or wrap | `cmd \| prez compress` · `prez run -- cmd` |
 
-Run `prez init --agent …` in your project folder. It adds a short, clearly marked block to that agent's
-instruction file and leaves the rest of the file alone. `--uninstall` removes the block again.
-Only Claude Code lets a hook replace tool output today; the other agents follow the instruction and call
-`prez run` themselves.
+For **Codex, Copilot CLI and Antigravity**, `prez init --agent …` adds PREZ to that agent's user-level
+hook file (`~/.codex/hooks.json`, `~/.copilot/hooks/prez.json`, `~/.gemini/config/hooks.json`) and keeps
+any other hooks in it. The command itself always runs unchanged; only the output the model reads is
+compressed, so approvals and sandbox rules are not affected. Codex asks you to trust a new hook once
+(`/hooks`). The dashboard opens by itself when Claude, Codex, the ChatGPT app, Copilot CLI or
+Antigravity starts, and the event log shows which agent and which model (with its effort) each row came from.
+
+For the other agents, run `prez init --agent …` in your project folder. It adds a short, clearly marked
+block to that agent's instruction file and leaves the rest of the file alone; the agent then calls
+`prez run` itself. `--uninstall` removes PREZ again in both cases.
+
+PREZ shrinks text that a tool prints for the model. Image, video and music generators (Sora, Veo, Runway,
+Kling, Suno, Midjourney…) have no such output, so there is nothing for PREZ to save there.
 
 ## Compression levels
 
@@ -274,27 +299,21 @@ Closing the window keeps PREZ running in the tray. Quit from the tray icon's men
 | `prez count [file]` | Estimate tokens in a file or stdin |
 | `prez gain` | Tokens saved so far, by command |
 | `prez init` | Install the Claude Code hooks (`--project` for this project only) |
-| `prez init --agent <name>` | Set up codex, gemini, cursor, copilot, windsurf or agents |
+| `prez init --agent <name>` | Set up codex, copilot, antigravity (gemini), cursor, windsurf, copilot-vscode, gemini-md or agents |
 | `prez init --uninstall` | Remove the hooks (with `--agent`, remove the instruction block) |
 
 ## Uninstall
 
+**Windows:** *Settings → Apps → PREZ → Uninstall*. This removes the program, shortcuts, autostart and the hooks in
+Claude Code and other agents; your savings history in `%USERPROFILE%\.prez` is kept (delete that folder to remove it).
+
+**macOS / Linux:**
+
 ```sh
-prez init --uninstall          # remove the Claude Code hooks
+prez init --uninstall && rm -rf ~/.prez ~/.local/bin/prez     # .pkg: also  sudo rm /usr/local/bin/prez
 ```
 
-Windows, to remove everything (PowerShell):
-
-```powershell
-prez init --uninstall
-Get-Process prez-app -ErrorAction SilentlyContinue | Stop-Process
-schtasks /delete /tn PREZ /f
-reg delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v PREZ /f
-Remove-Item "$env:USERPROFILE\.prez" -Recurse -Force
-Remove-Item "$([Environment]::GetFolderPath('Desktop'))\PREZ.lnk", "$([Environment]::GetFolderPath('Programs'))\PREZ.lnk" -ErrorAction SilentlyContinue
-```
-
-macOS/Linux: `prez init --uninstall && rm -rf ~/.prez ~/.local/bin/prez`.
+`sudo apt remove prez` or `sudo dnf remove prez` if you installed the `.deb` or `.rpm` (run `prez init --uninstall` first).
 
 ## Build from source
 
