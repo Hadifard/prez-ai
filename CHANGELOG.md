@@ -2,7 +2,7 @@
 
 PREZ by Hadi Sarhangi Fard · https://github.com/Hadifard/prez-ai
 
-## Unreleased
+## 0.2.1 (2026-12-23)
 
 - Dashboard: the first card shows tokens saved over the chosen range (1h … 1y), matching the SAVING percentage;
   the all-time total moves to its subline. When a range reaches back before PREZ's first record, SAVING says

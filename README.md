@@ -29,7 +29,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/img/dashboard.png?v=0.2.0" alt="PREZ dashboard: savings rooms, process view, event log with agent, model and effort" width="900">
+  <img src="docs/img/dashboard.png?v=0.2.1" alt="PREZ dashboard: savings rooms, process view, event log with agent, model and effort" width="900">
 </p>
 
 ---
@@ -184,7 +184,7 @@ curl -fsSL https://raw.githubusercontent.com/Hadifard/prez-ai/main/install.sh | 
 Restart Claude Code. That's it: there is nothing else to configure.
 
 ```sh
-prez --version     # prez 0.2.0
+prez --version     # prez 0.2.1
 prez gain          # tokens saved so far
 ```
 
