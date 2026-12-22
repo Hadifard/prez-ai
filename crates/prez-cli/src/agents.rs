@@ -3,9 +3,9 @@
 // GitHub: https://github.com/Hadifard · LinkedIn: https://www.linkedin.com/in/hadi-sarhangi-fard-mech-eng
 // Project: https://github.com/Hadifard/prez-ai · SPDX-License-Identifier: MIT
 
-//! Setup for agents other than Claude Code. Claude Code lets a hook replace a
-//! tool's output, so PREZ works there without the model noticing. Other
-//! agents (Codex, Gemini CLI, Cursor, Copilot, Windsurf, ...) read a project
+//! Instruction-file setup for agents without an output-replacing hook. Claude
+//! Code, Codex, Copilot CLI and Antigravity get hooks instead (see `hosts`).
+//! Cursor, Windsurf, Copilot in VS Code and others read a project
 //! instruction file; PREZ adds a short block to it that asks the agent to run
 //! long-output commands through `prez run`, which prints the compressed
 //! output and keeps the exit code.
@@ -20,8 +20,10 @@ pub const AGENTS: &[(&str, &str)] = &[
     ("codex", "AGENTS.md"),
     ("agents", "AGENTS.md"),
     ("gemini", "GEMINI.md"),
+    ("gemini-md", "GEMINI.md"),
     ("cursor", ".cursor/rules/prez.mdc"),
     ("copilot", ".github/copilot-instructions.md"),
+    ("copilot-vscode", ".github/copilot-instructions.md"),
     ("windsurf", ".windsurfrules"),
 ];
 

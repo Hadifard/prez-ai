@@ -5,6 +5,7 @@
 
 mod agents;
 mod hook;
+mod hosts;
 mod init;
 mod rewrite;
 mod store;
@@ -48,9 +49,10 @@ enum Cmd {
     Count { file: Option<String> },
     /// Show how many tokens prez has saved.
     Gain,
-    /// Claude Code hook entry points (called by Claude Code, not by hand).
+    /// Hook entry points, called by the agents, not by hand: post/pre/session for Claude Code,
+    /// codex, copilot and antigravity for those agents.
     Hook {
-        #[arg(value_parser = ["post", "pre", "session"])]
+        #[arg(value_parser = ["post", "pre", "session", "codex", "copilot", "antigravity"])]
         kind: String,
     },
     /// Install the Claude Code hooks (or remove them with --uninstall).
@@ -64,9 +66,10 @@ enum Cmd {
         /// Also rewrite known build/test commands through `prez run`, so failing runs are compressed too.
         #[arg(long)]
         rewrite: bool,
-        /// Set up another agent instead of Claude Code: codex, gemini, cursor, copilot, windsurf
-        /// or agents (AGENTS.md). Writes a short instruction block into that agent's
-        /// instruction file in the current folder.
+        /// Set up another agent instead of Claude Code. codex (OpenAI Codex CLI and app), copilot
+        /// (GitHub Copilot CLI) and antigravity or gemini (Google Antigravity) get hooks that compress
+        /// shell output. cursor, windsurf and agents (AGENTS.md) get an instruction block in the
+        /// current folder that asks the agent to use `prez run` (also gemini-md, copilot-vscode).
         #[arg(long)]
         agent: Option<String>,
         #[arg(long)]
@@ -117,9 +120,19 @@ fn main() -> ExitCode {
             match kind.as_str() {
                 "pre" => hook::pre(),
                 "session" => hook::session(),
+                "codex" | "copilot" | "antigravity" => hosts::run(&kind),
                 _ => hook::post(),
             }
             ExitCode::SUCCESS
+        }
+        Cmd::Init { agent: Some(agent), uninstall, .. } if hosts::canonical(&agent).is_some() => {
+            match hosts::install(hosts::canonical(&agent).unwrap_or_default(), uninstall) {
+                Ok(report) => {
+                    println!("{report}");
+                    ExitCode::SUCCESS
+                }
+                Err(e) => fail(&e),
+            }
         }
         Cmd::Init { agent: Some(agent), uninstall, .. } if !agent.eq_ignore_ascii_case("claude") => {
             let dir = std::env::current_dir().unwrap_or_default();

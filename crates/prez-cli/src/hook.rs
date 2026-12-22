@@ -26,17 +26,17 @@ use std::io::Read;
 
 /// Outputs below this many tokens are left alone: little to gain, and an
 /// unchanged small output is always the safest.
-const MIN_TOKENS: usize = 80;
+pub(crate) const MIN_TOKENS: usize = 80;
 
 /// A change must save at least 5%; below that the output passes through
 /// unchanged and is logged as `pass` (it then does not count as compressed).
-fn worth(before: usize, after: usize) -> bool {
+pub(crate) fn worth(before: usize, after: usize) -> bool {
     after * 100 <= before * 95
 }
 
 /// Repeats of an identical output in one session are replaced by a note from
 /// this size on.
-const REPEAT_MIN_TOKENS: usize = 150;
+pub(crate) const REPEAT_MIN_TOKENS: usize = 150;
 
 /// The same output seen before in this session: the note that replaces it.
 /// Otherwise the output is remembered for next time.
@@ -344,7 +344,7 @@ pub fn command_kind(command: &str) -> Kind {
     }
 }
 
-fn label(command: &str) -> String {
+pub(crate) fn label(command: &str) -> String {
     // The programs that ran, not `cd` or variable assignments.
     let progs = prez_core::filters::programs(command);
     if let Some(p) = progs.iter().find(|p| !matches!(p.name.as_str(), "grep" | "head" | "tail" | "select-object" | "select" | "sort" | "out-string")).or(progs.first()) {
@@ -371,10 +371,11 @@ fn self_invocation(input: &Value) -> String {
     }
 }
 
-fn read_stdin_json() -> Option<Value> {
+pub(crate) fn read_stdin_json() -> Option<Value> {
     let mut s = String::new();
     std::io::stdin().read_to_string(&mut s).ok()?;
-    serde_json::from_str(&s).ok()
+    // Windows PowerShell pipes text with a UTF-8 byte-order mark.
+    serde_json::from_str(s.trim_start_matches('\u{feff}')).ok()
 }
 
 #[cfg(test)]

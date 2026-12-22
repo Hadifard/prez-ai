@@ -47,6 +47,9 @@ pub struct Record {
     pub source: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub project: String,
+    /// The agent whose tool produced the output, when not Claude Code ("codex", "copilot", "antigravity").
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub agent: String,
     /// Tokens saved per compression stage.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub stages: BTreeMap<String, usize>,
@@ -59,6 +62,10 @@ pub struct Extra<'a> {
 }
 
 pub fn record(cmd: &str, before: usize, after: usize, extra: Extra) {
+    record_as("", cmd, before, after, extra)
+}
+
+pub fn record_as(agent: &str, cmd: &str, before: usize, after: usize, extra: Extra) {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
     let mut stages = BTreeMap::new();
     for (name, n) in extra.stages {
@@ -72,6 +79,7 @@ pub fn record(cmd: &str, before: usize, after: usize, extra: Extra) {
         ts_ms: Some(now.as_millis() as u64),
         source: extra.source.to_string(),
         project: extra.project.to_string(),
+        agent: agent.to_string(),
         stages,
     };
     let dir = home();

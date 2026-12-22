@@ -3,14 +3,18 @@
 // GitHub: https://github.com/Hadifard · LinkedIn: https://www.linkedin.com/in/hadi-sarhangi-fard-mech-eng
 // Project: https://github.com/Hadifard/prez-ai · SPDX-License-Identifier: MIT
 
-//! Notice when Claude starts (the desktop app or Claude Code), so PREZ can
-//! open its window at the same moment.
+//! Notice when an AI agent PREZ works with starts (Claude, OpenAI Codex or
+//! the ChatGPT app, GitHub Copilot CLI, Google Antigravity), so PREZ can open
+//! its window at the same moment.
+
+/// Executable names of the agents (lower case, without `.exe`).
+const AGENTS: &[&str] = &["claude", "codex", "chatgpt", "copilot", "antigravity", "agy"];
 
 use std::thread;
 use std::time::Duration;
 
-/// Calls `f` each time Claude goes from not running to running.
-/// With `already_shown`, a Claude that is running at start does not count.
+/// Calls `f` each time an agent goes from not running to running.
+/// With `already_shown`, an agent that is running at start does not count.
 pub fn on_claude_start(already_shown: bool, f: impl Fn() + Send + 'static) {
     thread::spawn(move || {
         let mut was = if already_shown { claude_running() } else { false };
@@ -43,7 +47,8 @@ fn claude_running() -> bool {
         while ok {
             let len = entry.szExeFile.iter().position(|&c| c == 0).unwrap_or(entry.szExeFile.len());
             let name = String::from_utf16_lossy(&entry.szExeFile[..len]);
-            if name.eq_ignore_ascii_case("claude.exe") {
+            let lower = name.to_ascii_lowercase();
+            if AGENTS.contains(&lower.trim_end_matches(".exe")) {
                 found = true;
                 break;
             }
@@ -57,7 +62,7 @@ fn claude_running() -> bool {
 #[cfg(not(windows))]
 fn claude_running() -> bool {
     std::process::Command::new("pgrep")
-        .args(["-x", "-i", "claude"])
+        .args(["-x", "-i", &format!("({})", AGENTS.join("|"))])
         .output()
         .map(|o| o.status.success())
         .unwrap_or(false)

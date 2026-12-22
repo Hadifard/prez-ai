@@ -20,7 +20,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Claude logs older than this are not loaded at start.
-const HISTORY: Duration = Duration::from_secs(7 * 24 * 3600);
+/// How far back LLM usage is read (Claude Code keeps about 30 days of logs by default).
+const HISTORY: Duration = Duration::from_secs(31 * 24 * 3600);
 /// Read at most this much of the end of one log at start.
 const MAX_INITIAL_BYTES: u64 = 48 * 1024 * 1024;
 
@@ -148,16 +149,6 @@ impl Feed {
         }))
     }
 
-    /// Start the counters from zero. The old stats are kept as
-    /// `stats-archive-<time>.jsonl`, not deleted.
-    pub fn reset_stats(&mut self) -> bool {
-        let dir = prez_home();
-        let cur = dir.join("stats.jsonl");
-        let ok = !cur.exists() || fs::rename(&cur, dir.join(format!("stats-archive-{}.jsonl", now_ms()))).is_ok();
-        self.stats = Tail::new(cur, 0);
-        ok
-    }
-
     fn scan_logs(&mut self, first: bool) {
         let mut files = Vec::new();
         walk(&self.projects_dir, &mut files, 0);
@@ -223,6 +214,8 @@ fn parse_usage(line: &str) -> Option<Value> {
         "m": model,
         "p": v.get("cwd").and_then(Value::as_str).unwrap_or(""),
         "s": v.get("isSidechain").and_then(Value::as_bool).unwrap_or(false),
+        // Reasoning effort of that turn ("low", "medium", "high", …), when the log has it.
+        "e": v.get("effort").or_else(|| v.get("perTurnEffort")).and_then(Value::as_str).unwrap_or(""),
         "a": a, "o": o, "r": r, "w": w,
     }))
 }

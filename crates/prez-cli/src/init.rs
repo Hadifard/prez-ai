@@ -72,7 +72,7 @@ pub fn run(opts: &InitOptions) -> Result<String, String> {
     Ok(report.join("\n"))
 }
 
-fn install_binary() -> Result<PathBuf, String> {
+pub(crate) fn install_binary() -> Result<PathBuf, String> {
     let src = std::env::current_exe().map_err(|e| e.to_string())?;
     let dir = store::home().join("bin");
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -97,7 +97,7 @@ fn same_file(a: &Path, b: &Path) -> bool {
     }
 }
 
-fn write_settings(path: &Path, settings: &Value) -> Result<(), String> {
+pub(crate) fn write_settings(path: &Path, settings: &Value) -> Result<(), String> {
     if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
