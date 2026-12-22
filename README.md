@@ -29,7 +29,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/img/dashboard.png" alt="PREZ dashboard" width="900">
+  <img src="docs/img/dashboard.png?v=0.2.0" alt="PREZ dashboard: savings rooms, process view, event log with agent, model and effort" width="900">
 </p>
 
 ---
