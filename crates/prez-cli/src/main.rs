@@ -147,7 +147,8 @@ fn main() -> ExitCode {
 
 fn run(command: &[String], max_tokens: Option<usize>) -> ExitCode {
     let config = Config::load();
-    let max_tokens = max_tokens.unwrap_or_else(|| config.budget());
+    let exact = hook::command_kind(&command.join(" ")) == hook::Kind::Exact;
+    let max_tokens = max_tokens.unwrap_or_else(|| if exact { config.exact_budget() } else { config.budget() });
     let output = match spawn(command) {
         Ok(o) => o,
         Err(e) => {
@@ -163,7 +164,7 @@ fn run(command: &[String], max_tokens: Option<usize>) -> ExitCode {
         let _ = io::stderr().write_all(&output.stderr);
         return exit_code(&output.status);
     }
-    let opts = |max_tokens| Options { max_tokens, command: command.join(" "), level: config.level };
+    let opts = |max_tokens| Options { max_tokens, command: command.join(" "), level: config.level, exact };
     let out = compress(&stdout_raw, &opts(max_tokens));
     let err = compress(&stderr_raw, &opts((max_tokens / 2).max(200)));
 

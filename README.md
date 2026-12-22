@@ -113,14 +113,27 @@ through PREZ at L2. Only totals are published, no commands or content
 |---|---|
 | Outputs PREZ changed | 359, from 740,970 to 219,151 tokens: **70.4% saved** |
 | Outputs passed through unchanged (gain < 5%) | 586 (266,338 tokens) |
-| All tool output, including source-file reads and `cat`/`sed` output PREZ deliberately leaves alone | 13.65M to 12.44M characters: **8.9% smaller** |
+| All tool output, including source-file reads PREZ deliberately leaves alone (v0.1.0) | 13.65M to 12.44M characters: **8.9% smaller** |
 | Where the saving came from | 86% length cap (full copy kept), 8% command filters, 5% similar lines, the rest cleanup |
 
 **How to read these numbers honestly**
 
 - "70%" counts the outputs PREZ changed. That is how RTK's `rtk gain` counts, so the two compare directly.
 - "9%" is the share of *all* tool output. It is lower because most of what an agent reads is source code
-  it is about to edit (through Read, `cat` or `sed`), and PREZ never changes that.
+  it is about to edit through Read, and PREZ never changes that.
+
+**Since v0.1.1: file content printed by commands.** v0.1.0 left every chain with `cat`, `sed -n` or `head` in it
+untouched, which on a day of real work meant almost nothing was compressed. v0.1.1 handles them in an *exact*
+mode: no line is changed, and only a very long output loses its middle, marked and recoverable. On one day of the
+author's sessions (210 shell outputs over ~300 tokens, 544,923 tokens raw):
+
+| Level | v0.1.0 | v0.1.1 |
+|---|---:|---:|
+| L1 Minimal | 0.0% | 0.4% |
+| **L2 Balanced** | 1.9% | **45.6%** |
+| L3 Firm | 2.4% | **57.1%** |
+| L4 Aggressive | 3.1% | **69.3%** |
+| L5 Maximum | 3.5% | **79.6%** |
 - Your total bill also includes your prompts, the model's answers and the whole conversation re-read on each
   turn (mostly from the prompt cache). PREZ shrinks the tool-output part, and because that output stays in
   the context, every later turn gets smaller too.
@@ -157,7 +170,7 @@ macOS (Apple Silicon and Intel) and Linux (x64 and arm64, static).
 Restart Claude Code. That's it: there is nothing else to configure.
 
 ```sh
-prez --version     # prez 0.1.0
+prez --version     # prez 0.1.1
 prez gain          # tokens saved so far
 ```
 
@@ -233,7 +246,8 @@ tool output ─► per-command filter ─► ANSI / progress ─► blank lines 
 - Change the command that runs, its exit code, or anything on disk except its own `~/.prez` folder.
 - Change source files the agent reads (`.py`, `.js`, `.rs`, `.md`, …), because edits quote them exactly.
   Only logs and data files (`.log`, `.txt`, `.out`, `.jsonl`, `.csv`, …) are compressed on Read.
-- Compress `cat`, `head`, `tail`, `sed`, `type` and similar file-printing commands.
+- Change a line of file content printed by `cat`, `sed -n`, `head`, `type` and similar commands. That output is
+  only shortened from the middle, with a marker, when it is longer than twice the level's budget (never at L1).
 - Drop an error, warning, file path or line number.
 - Send anything over the network.
 - Make output longer: if a result isn't at least 5% smaller, the original goes through.

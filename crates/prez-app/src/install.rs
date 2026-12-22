@@ -50,6 +50,11 @@ fn install() -> Result<Vec<String>, String> {
 
     let src = std::env::current_exe().map_err(|e| e.to_string())?;
     let exe = bin.join("prez-app.exe");
+    // An update: close the running dashboard (not this installer), so its
+    // files can be replaced and the new version starts below.
+    let me = format!("PID ne {}", std::process::id());
+    let _ = hidden(Command::new("taskkill").args(["/F", "/IM", "prez-app.exe", "/FI", &me])).status();
+    std::thread::sleep(std::time::Duration::from_millis(500));
     copy_replacing(&src, &exe)?;
     log.push(format!("app: {}", exe.display()));
 

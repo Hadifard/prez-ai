@@ -99,7 +99,8 @@ pub fn post_response(input: &Value, prez: &str) -> Option<Value> {
         _ => return None,
     }
     let command = input.pointer("/tool_input/command")?.as_str()?;
-    if skip_command(command) {
+    let kind = command_kind(command);
+    if kind == Kind::Skip {
         return None;
     }
     let response = input.get("tool_response")?.as_object()?;
@@ -130,8 +131,9 @@ pub fn post_response(input: &Value, prez: &str) -> Option<Value> {
         updated.insert("stderr".into(), Value::String(String::new()));
         return Some(json!({"hookSpecificOutput": {"hookEventName": "PostToolUse", "updatedToolOutput": Value::Object(updated)}}));
     }
-    let max_tokens = config.budget();
-    let opts = |max_tokens| Options { max_tokens, command: command.to_string(), level: config.level };
+    let exact = kind == Kind::Exact;
+    let max_tokens = if exact { config.exact_budget() } else { config.budget() };
+    let opts = |max_tokens| Options { max_tokens, command: command.to_string(), level: config.level, exact };
     let out = compress(stdout, &opts(max_tokens));
     let err = compress(stderr, &opts((max_tokens / 2).max(200)));
     let pass = || store::record(&label(command), before, before, store::Extra { source: "pass", project, stages: &[] });
@@ -211,7 +213,7 @@ fn text_tool_response(input: &Value, tool: &str, prez: &str) -> Option<Value> {
         store::record(&label, before, after, store::Extra { source: "hook", project, stages: &[("repeat", before - after)] });
         return Some(replace_text(response, tool, pointer, note));
     }
-    let out = compress(&text, &Options { max_tokens: config.budget(), command, level: config.level });
+    let out = compress(&text, &Options { max_tokens: config.budget(), command, level: config.level, exact: false });
     let mut new_text = out.text;
     if out.lossy {
         let id = store::save_blob(&text).ok()?;
@@ -260,7 +262,7 @@ pub fn pre_response(input: &Value, prez: &str) -> Option<Value> {
         return None;
     }
     let command = tool_input.get("command")?.as_str()?;
-    if skip_command(command) {
+    if command_kind(command) != Kind::Normal {
         return None;
     }
     let rewritten = rewrite::rewrite(command, prez)?;
@@ -275,11 +277,21 @@ pub fn pre_response(input: &Value, prez: &str) -> Option<Value> {
     }))
 }
 
-/// Commands whose output must reach Claude exactly: file contents, prez itself,
-/// and anything the user or Claude marked raw.
-fn skip_command(command: &str) -> bool {
+/// How a command's output is treated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// Untouched: prez itself, raw-marked commands, tiny outputs (echo, pwd…).
+    Skip,
+    /// File content (`cat`, `sed -n`, `head file`… anywhere in the chain):
+    /// no line is changed, only a marked cut from the middle when too long.
+    Exact,
+    /// Everything else: command filters and all stages.
+    Normal,
+}
+
+pub fn command_kind(command: &str) -> Kind {
     if std::env::var_os("PREZ_DISABLE").is_some() || command.contains("PREZ_RAW=1") {
-        return true;
+        return Kind::Skip;
     }
     let calls_prez = command.split_whitespace().any(|w| {
         let w = w.trim_matches(['\'', '"', '&', '(', ')']);
@@ -287,12 +299,10 @@ fn skip_command(command: &str) -> bool {
         matches!(base.as_str(), "prez" | "prez.exe" | "sqz" | "sqz.exe")
     });
     if calls_prez {
-        return true;
+        return Kind::Skip;
     }
-    // Any stage that prints a file (or the program whose output we would see,
-    // for echo/wc/sort and the like) means the output may hold text Claude
-    // will quote in an edit: leave it alone. A stage fed by a pipe (`x | head`)
-    // only trims another program's output, so it does not count as printing a file.
+    // Split the chain into stages; a stage fed by a pipe (`x | head`) only
+    // trims another program's output, so it does not print a file.
     let mut piped = false;
     let mut rest = command;
     let mut stages: Vec<(&str, bool)> = Vec::new();
@@ -321,14 +331,17 @@ fn skip_command(command: &str) -> bool {
         "sed", "awk", "jq", "yq", "cut", "select-string", "format-hex", "tac", "strings",
     ];
     const SMALL: &[&str] = &[
-        "echo", "printf", "sort", "uniq", "wc", "pwd", "which", "where", "env", "printenv", "date", "sha256sum", "md5sum",
-        "certutil",
+        "echo", "printf", "pwd", "which", "where", "env", "printenv", "date", "sha256sum", "md5sum", "certutil", "wc",
     ];
     if stages.iter().any(|(seg, from_pipe)| !from_pipe && FILE_PRINTERS.contains(&prog(seg).as_str())) {
-        return true;
+        return Kind::Exact;
     }
     let last = stages.iter().rev().map(|(s, _)| prog(s)).find(|p| !p.is_empty()).unwrap_or_default();
-    FILE_PRINTERS.contains(&last.as_str()) || SMALL.contains(&last.as_str())
+    if SMALL.contains(&last.as_str()) {
+        Kind::Skip
+    } else {
+        Kind::Normal
+    }
 }
 
 fn label(command: &str) -> String {
@@ -414,10 +427,8 @@ mod tests {
     #[test]
     fn post_leaves_small_and_exact_outputs_alone() {
         assert!(post_response(&bash_post("git status", "On branch main\nnothing to commit"), "'prez'").is_none());
-        assert!(post_response(&bash_post("cat big.log", &noisy()), "'prez'").is_none());
-        assert!(post_response(&bash_post("cargo build | head -50", &noisy()), "'prez'").is_none());
-        assert!(post_response(&bash_post("cd src && sed -n 1,80p main.py; grep -n x *.py", &noisy()), "'prez'").is_none());
-        assert!(post_response(&bash_post("cat a.rs && ls -la", &noisy()), "'prez'").is_none());
+        assert!(post_response(&bash_post("echo done", &noisy()), "'prez'").is_none());
+        assert!(post_response(&bash_post("cargo build | head -50", &noisy()), "'prez'").is_some());
         assert!(post_response(&bash_post("cd /x && cargo build 2>&1", &noisy()), "'prez'").is_some());
         assert!(post_response(&bash_post("git log | grep fix && cargo build", &noisy()), "'prez'").is_some());
         assert!(post_response(&bash_post("'/x/prez' show abc", &noisy()), "'prez'").is_none());
@@ -459,6 +470,26 @@ mod tests {
         assert!(second.starts_with("[prez: identical") && second.contains("show "), "{second}");
         v["session_id"] = json!(format!("o{}-{}", std::process::id(), unique()));
         assert!(!note(&post_response(&v, "'prez'")).unwrap_or_default().contains("identical"));
+    }
+
+    #[test]
+    fn post_keeps_file_content_lines_exact() {
+        test_home();
+        assert_eq!(command_kind("cd src && sed -n 1,80p main.py; grep -n x *.py"), Kind::Exact);
+        assert_eq!(command_kind("cat a.rs && ls -la"), Kind::Exact);
+        assert_eq!(command_kind("git log | head -20"), Kind::Normal);
+        assert_eq!(command_kind("cd x; wc -l a.py"), Kind::Skip);
+        // Short file content: nothing to cut, so it passes untouched.
+        let short: String = (0..40).map(|i| format!("def f{i}(x):\n    return x + {i}\n")).collect();
+        assert!(post_response(&bash_post("sed -n 1,80p a.py", &short), "'prez'").is_none());
+        // Long file content: cut from the middle; every line shown is a real line.
+        let long: String = (0..900).map(|i| format!("    value_{i} = table[{}]  # same comment\n", i % 5)).collect();
+        let out = post_response(&bash_post("cat big.py; grep -n value big.py", &long), "'prez'").expect("long content is cut");
+        let text = out.pointer("/hookSpecificOutput/updatedToolOutput/stdout").unwrap().as_str().unwrap();
+        assert!(text.contains("lines omitted") && text.contains("prez' show "), "{text}");
+        for l in text.lines().filter(|l| !l.is_empty() && !l.starts_with("… [") && !l.starts_with("[prez:")) {
+            assert!(long.contains(&format!("{l}\n")), "changed line: {l}");
+        }
     }
 
     #[test]

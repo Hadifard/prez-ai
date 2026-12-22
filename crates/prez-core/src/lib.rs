@@ -36,11 +36,15 @@ pub struct Options {
     pub command: String,
     /// Compression level 1-5 (see `settings::LEVELS`).
     pub level: u8,
+    /// Text the model may read as file content (`cat`, `sed -n`, `head`…):
+    /// no filters and no merging of lines, so every line it sees is the
+    /// file's own line. Only a cut from the middle, marked, when too long.
+    pub exact: bool,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Self { max_tokens: 1200, command: String::new(), level: settings::RECOMMENDED_LEVEL }
+        Self { max_tokens: 1200, command: String::new(), level: settings::RECOMMENDED_LEVEL, exact: false }
     }
 }
 
@@ -62,6 +66,9 @@ pub const STAGES: &[&str] = &["ansi", "filter", "whitespace", "stack", "dedupe",
 pub fn compress(input: &str, opts: &Options) -> Output {
     let tokens_in = estimate(input);
     let mut tracker = Tracker::new(tokens_in);
+    if opts.exact {
+        return exact(input, opts, tokens_in, tracker);
+    }
 
     let cleaned = ansi::clean(input);
     tracker.step("ansi", estimate(&cleaned));
@@ -87,6 +94,22 @@ pub fn compress(input: &str, opts: &Options) -> Output {
         lines
     };
 
+    finish(input, lines, lossy, tokens_in, tracker)
+}
+
+/// File content: colours and trailing spaces go, blank-line runs shrink to
+/// one, and a too-long text loses its middle (marked). No line is altered.
+fn exact(input: &str, opts: &Options, tokens_in: usize, mut tracker: Tracker) -> Output {
+    let cleaned = ansi::clean(input);
+    tracker.step("ansi", estimate(&cleaned));
+    let lines = normalise(&cleaned);
+    tracker.step("whitespace", total_cost(&lines));
+    let (lines, cut) = budget::cut_middle(lines, opts.max_tokens);
+    tracker.step("budget", total_cost(&lines));
+    finish(input, lines, cut, tokens_in, tracker)
+}
+
+fn finish(input: &str, lines: Vec<String>, lossy: bool, tokens_in: usize, tracker: Tracker) -> Output {
     let mut text = lines.join("\n");
     if input.ends_with('\n') && !text.is_empty() {
         text.push('\n');
@@ -155,6 +178,19 @@ fn total_cost(lines: &[String]) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exact_keeps_every_line_it_shows() {
+        let code: String = (0..400).map(|i| format!("    x_{i} = compute(x_{}, 1)  \n\n\n", i % 7)).collect();
+        let out = compress(&code, &Options { max_tokens: 600, exact: true, command: "sed -n 1,400p a.py".into(), ..Options::default() });
+        assert!(out.lossy && out.tokens_out <= 700, "{}", out.tokens_out);
+        let shown: Vec<&str> = out.text.lines().filter(|l| !l.is_empty() && !l.starts_with("… [")).collect();
+        assert!(shown.iter().all(|l| code.contains(&format!("{l}  \n"))), "lines are unchanged");
+        assert!(out.text.contains("x_0 = ") && out.text.contains("x_399 = ") && out.text.contains("lines omitted"));
+        let short = compress("a = 1\n\n\n\nb = 2\n", &Options { exact: true, ..Options::default() });
+        assert_eq!(short.text, "a = 1\n\nb = 2\n");
+        assert!(!short.lossy);
+    }
 
     #[test]
     fn never_larger() {

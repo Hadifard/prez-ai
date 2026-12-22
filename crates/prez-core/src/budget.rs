@@ -68,6 +68,34 @@ pub fn fit(lines: Vec<String>, max_tokens: usize) -> (Vec<String>, bool) {
     (out, true)
 }
 
+/// Keep a contiguous head and tail, drop the middle with one marker that
+/// says which output lines are gone. For file content, where lines picked
+/// from the middle would read as if they were adjacent.
+pub fn cut_middle(lines: Vec<String>, max_tokens: usize) -> (Vec<String>, bool) {
+    let costs: Vec<usize> = lines.iter().map(|l| estimate(l) + 1).collect();
+    if costs.iter().sum::<usize>() <= max_tokens {
+        return (lines, false);
+    }
+    let n = lines.len();
+    let (mut head, mut spent) = (0, 0);
+    while head < n && spent + costs[head] <= max_tokens * 6 / 10 {
+        spent += costs[head];
+        head += 1;
+    }
+    let (mut tail, mut spent) = (n, 0);
+    while tail > head && spent + costs[tail - 1] <= max_tokens * 35 / 100 {
+        tail -= 1;
+        spent += costs[tail];
+    }
+    if tail <= head {
+        return (lines, false);
+    }
+    let mut out: Vec<String> = lines[..head].to_vec();
+    out.push(format!("… [{} lines omitted: output lines {}–{}]", tail - head, head + 1, tail));
+    out.extend_from_slice(&lines[tail..]);
+    (out, true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

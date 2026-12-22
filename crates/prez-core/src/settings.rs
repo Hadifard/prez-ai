@@ -92,6 +92,16 @@ impl Config {
         fs::rename(tmp, dir.join("config.json"))
     }
 
+    /// Budget for file content printed by a command (`cat`, `sed -n`…): no
+    /// cap at L1, otherwise twice the level's budget, since the model asked
+    /// for exactly this text.
+    pub fn exact_budget(&self) -> usize {
+        if self.level <= 1 && std::env::var_os("PREZ_MAX_TOKENS").is_none() {
+            return usize::MAX;
+        }
+        self.budget().saturating_mul(2)
+    }
+
     /// Token budget per command output (`PREZ_MAX_TOKENS` overrides the level).
     pub fn budget(&self) -> usize {
         std::env::var("PREZ_MAX_TOKENS").ok().and_then(|v| v.parse().ok()).unwrap_or(level(self.level).budget)
