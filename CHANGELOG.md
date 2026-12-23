@@ -2,6 +2,11 @@
 
 PREZ by Hadi Sarhangi Fard · https://github.com/Hadifard/prez-ai
 
+## Unreleased
+
+- Dashboard: *Saved · all time* is a fixed total again (the range buttons change only SAVING, Context avoided and
+  LLM usage). Both room cards show the share saved in larger blue type above when the count started.
+
 ## 0.2.1 (2026-12-23)
 
 - Dashboard: the first card shows tokens saved over the chosen range (1h … 1y), matching the SAVING percentage;
