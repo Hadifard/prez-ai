@@ -291,7 +291,7 @@ Closing the window keeps PREZ running in the tray. Quit from the tray icon's men
 
 While the window is minimized or closed, a small see-through window shows the all-time, session and current savings
 and the compressor at work (its lines move while PREZ compresses). It starts at the right edge of the screen; drag it
-anywhere and it comes back there. Double-click it to open PREZ; its red **×** hides it until the window is minimized or closed again.
+anywhere and it comes back there, or drag an edge or a corner to make it up to twice as large. Double-click it to open PREZ; its red **×** hides it until the window is minimized or closed again.
 
 ## Commands
 

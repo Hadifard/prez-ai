@@ -317,6 +317,9 @@ fn main() {
                     }
                     "mini-close" => mw.hide(),
                     "drag" => mw.drag(),
+                    "size-start" => mw.resize_start(m["d"].as_str().unwrap_or("")),
+                    "size-move" => mw.resize_move(),
+                    "size-end" => mw.resize_end(),
                     "jserr" => debug_log(&format!("mini page error: {}", m["m"])),
                     _ => {}
                 }

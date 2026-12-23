@@ -200,7 +200,7 @@ html.mini #mini{display:flex;flex-direction:column;position:fixed;inset:0;isolat
   -webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent),linear-gradient(180deg,transparent,#000 9%,#000 91%,transparent);
   -webkit-mask-composite:source-in;mask-composite:intersect}
 /* close button: a red square with a white × */
-#mini .mx{position:absolute;top:4px;right:6px;width:17px;height:17px;padding:0 0 1px;display:grid;place-items:center;border:1px solid #f0786f;border-radius:2px;background:#c42b1c;color:#fff;font:600 14px/1 var(--sans);cursor:pointer;z-index:1;box-shadow:0 1px 3px rgba(0,0,0,.6)}
+#mini .mx{position:absolute;top:4px;right:6px;width:max(17px,10vh);height:max(17px,10vh);padding:0 0 1px;display:grid;place-items:center;border:1px solid #f0786f;border-radius:2px;background:#c42b1c;color:#fff;font:600 max(14px,8.2vh)/1 var(--sans);cursor:pointer;z-index:1;box-shadow:0 1px 3px rgba(0,0,0,.6)}
 #mini .mx:hover{background:#e81123;border-color:#ff9a92}
 #mini .mx:active{background:#a51d12}
 #mini .mk{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:3vw;align-items:start;text-align:center}
@@ -388,7 +388,7 @@ html.mini #mini{display:flex;flex-direction:column;position:fixed;inset:0;isolat
 <div id="modal"><div class="box"><h3 id="m-title"></h3><p id="m-body"></p>
   <div class="acts"><button class="btn" id="m-cancel">Cancel</button><button class="btn" id="m-ok"></button></div></div></div>
 <div id="tip"></div>
-<div id="mini" title="Double-click to open PREZ · drag to move">
+<div id="mini" title="Double-click to open PREZ · drag to move · drag an edge to resize">
   <div class="mbg"></div>
   <button class="mx" id="mx" title="Close (comes back when the PREZ window is minimized or closed again)">×</button>
   <div class="mk">
@@ -1261,13 +1261,30 @@ function drawMini(dt, A) {
   flow.hopper = Math.max(0, flow.hopper - dt * .12);
 }
 // Double-click: open PREZ. Drag: move the window (Windows does the moving). ×: hide.
+// Drag an edge or a corner: resize, from the first size up to twice that (mini.rs does the sizing).
 if (MINI) {
-  const m = $('#mini'); let down = null;
-  m.addEventListener('pointerdown', e => { down = e.button === 0 && !e.target.closest('#mx') ? [e.screenX, e.screenY] : null; });
+  const m = $('#mini'); let down = null, edge = '';
+  const edgeAt = e => {
+    if (e.target.closest('#mx')) return '';
+    const near = (v, len, z) => v < z ? -1 : v >= len - z ? 1 : 0, W = innerWidth, H = innerHeight;
+    let x = near(e.clientX, W, 9), y = near(e.clientY, H, 9);
+    if (x && !y) y = near(e.clientY, H, 20); else if (y && !x) x = near(e.clientX, W, 20);
+    return ['n', '', 's'][y + 1] + ['w', '', 'e'][x + 1];
+  };
+  const CUR = {n: 'ns', s: 'ns', w: 'ew', e: 'ew', nw: 'nwse', se: 'nwse', ne: 'nesw', sw: 'nesw'};
+  const done = () => { down = null; if (edge) { edge = ''; send({t: 'size-end'}); } };
+  m.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || e.target.closest('#mx')) return;
+    edge = edgeAt(e);
+    if (edge) { m.setPointerCapture(e.pointerId); send({t: 'size-start', d: edge}); } else down = [e.screenX, e.screenY];
+  });
   m.addEventListener('pointermove', e => {
+    if (edge) { if (e.buttons & 1) send({t: 'size-move'}); else done(); return; }
+    const c = CUR[edgeAt(e)]; m.style.cursor = c ? c + '-resize' : '';
     if (down && (e.buttons & 1) && Math.hypot(e.screenX - down[0], e.screenY - down[1]) > 4) { down = null; send({t: 'drag'}); }
   });
-  m.addEventListener('pointerup', () => { down = null; });
+  m.addEventListener('pointerup', done);
+  m.addEventListener('lostpointercapture', done);
   m.addEventListener('dblclick', e => { if (!e.target.closest('#mx')) send({t: 'mini-open'}); });
   $('#mx').addEventListener('click', e => { e.stopPropagation(); send({t: 'mini-close'}); });
 }
