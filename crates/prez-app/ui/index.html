@@ -190,6 +190,26 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
 #modal .box{width:400px;background:#11151a;border:1px solid var(--line3);border-radius:4px;padding:18px 18px 14px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
 #modal h3{font-size:12px;font-weight:600;letter-spacing:.02em;margin-bottom:8px;display:flex;align-items:center;gap:8px}
 #modal p{font-size:11px;color:var(--mid);line-height:1.6}
+/* mini:start: the small floating window shown while the main one is minimized or closed */
+#mini{display:none}
+html.mini,html.mini body{background:transparent!important}
+html.mini body>*:not(#mini){display:none!important}
+html.mini #mini{display:flex;flex-direction:column;position:fixed;inset:0;isolation:isolate;padding:9vh 7vw 10vh;cursor:pointer}
+#mini .mbg{position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:radial-gradient(ellipse at 50% 25%,rgba(70,227,157,.08),transparent 62%),rgba(11,13,16,.84);
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent),linear-gradient(180deg,transparent,#000 9%,#000 91%,transparent);
+  -webkit-mask-composite:source-in;mask-composite:intersect}
+#mini .mx{position:absolute;top:2px;right:6px;width:16px;height:16px;padding:0;border:0;border-radius:3px;background:none;color:var(--mid);font:14px/16px var(--sans);cursor:pointer;z-index:1}
+#mini .mx:hover{color:var(--text);background:rgba(255,255,255,.08)}
+#mini .mk{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:3vw;align-items:start;text-align:center}
+#mini .ml{font-size:max(8px,5vh);font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#9fb2c2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mini .mp{font-weight:300;font-size:12.5vh;line-height:1.08;font-variant-numeric:tabular-nums;white-space:nowrap;color:#4da3ff}
+#mini .mh .mp{font-size:19vh;line-height:1;color:var(--saved)}
+#mini .mn{font-family:var(--mono);font-size:max(8px,5.2vh);line-height:1.3;color:var(--mid);white-space:nowrap}
+#mini .mn span{display:block}
+#mini .mh .mn span{display:inline}
+#mini canvas{flex:1 1 auto;min-height:0;width:100%;margin-top:1.5vh}
+/* mini:end */
 #tip{position:fixed;pointer-events:none;z-index:50;background:#11151a;border:1px solid var(--line3);border-radius:3px;padding:7px 9px;font-family:var(--mono);font-size:10px;line-height:1.7;opacity:0;transition:opacity .12s;min-width:150px}
 #toast{position:fixed;bottom:16px;left:50%;transform:translate(-50%,20px);opacity:0;transition:.3s;background:#11151a;border:1px solid var(--line3);padding:8px 14px;border-radius:3px;font-size:11px;z-index:70}
 #toast.show{opacity:1;transform:translate(-50%,0)}
@@ -366,10 +386,22 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
 <div id="modal"><div class="box"><h3 id="m-title"></h3><p id="m-body"></p>
   <div class="acts"><button class="btn" id="m-cancel">Cancel</button><button class="btn" id="m-ok"></button></div></div></div>
 <div id="tip"></div>
+<div id="mini" title="Click to open PREZ · drag to move">
+  <div class="mbg"></div>
+  <button class="mx" id="mx" title="Hide until the PREZ window is minimized or closed again">×</button>
+  <div class="mk">
+    <div><div class="ml">All time</div><div class="mp" id="m-all">—</div><div class="mn" id="m-all-n"></div></div>
+    <div class="mh"><div class="ml">Saving · <span class="rl">24h</span></div><div class="mp" id="m-now">—</div><div class="mn" id="m-now-n"></div></div>
+    <div><div class="ml">This session</div><div class="mp" id="m-ses">—</div><div class="mn" id="m-ses-n"></div></div>
+  </div>
+  <canvas id="m-flow"></canvas>
+</div>
 <div id="toast"></div>
 
 <script>
 "use strict";
+// The floating mini window loads this page too, with PREZ_MINI set.
+const MINI = !!window.PREZ_MINI; if (MINI) document.documentElement.classList.add('mini');
 const send = o => { try { window.ipc.postMessage(JSON.stringify(o)); } catch (_) {} };
 window.addEventListener('error', e => send({t: 'jserr', m: e.message + ' @' + e.lineno}));
 const $ = s => document.querySelector(s);
@@ -426,6 +458,8 @@ window.prez = {
   },
   hookResult(ok) { toast(ok ? 'Hook installed. Restart your AI agent once.' : 'Could not install the hook (prez.exe not found).'); },
   visible(v) { S.visible = v; if (v) { S.dirty = true; } },
+  // The mini window follows the range chosen in the main one.
+  range(r) { S.range = +r || S.range; document.querySelectorAll('.rl').forEach(x => x.textContent = RANGE_NAMES[S.range]); S.dirty = true; },
 };
 
 function ingest(b) {
@@ -551,7 +585,7 @@ $('#range').onclick = e => { const b = e.target.closest('button'); if (!b) retur
   document.querySelectorAll('.rl').forEach(x => x.textContent = RANGE_NAMES[S.range]);
   // A new range shows its numbers at once, without the odometer roll.
   for (const k of ['k-now', 'k-av', 'k-use']) { delete shown[k]; delete goal[k]; }
-  S.A = aggregate(); drawKpis(S.A); S.dirty = true; };
+  S.A = aggregate(); drawKpis(S.A); S.dirty = true; send({t: 'range', v: S.range}); };
 function showTab(f) {
   S.filter = f; rot.t = 0; [...$('#ftabs').children].forEach(x => { x.classList.toggle('on', x.dataset.f === f); x.style.setProperty('--p', 0); });
   $('#log').scrollTop = 0; renderLog();
@@ -918,6 +952,38 @@ function dial(x, cx, cy, r, v) {
   x.fillStyle = C.text; x.beginPath(); x.arc(cx, cy, 2.4, 0, Math.PI * 2); x.fill();
   x.textAlign = 'center'; x.font = `600 10.5px ${MONO}`; x.fillText(pct(v), cx, cy + r * .66);
 }
+// Between records the pipes carry the real flow of the last 5 minutes: as many particles as
+// tokens per minute (log scale), split in exactly the saved / sent proportion. No flow, no particles.
+function ambient(dt, A, paused) {
+  const f5 = A ? A.flow5 : {s: 0, v: 0}, tot5 = f5.s + f5.v;
+  if (tot5 > 0) {
+    flow.amb += dt * clamp(Math.log10(tot5 / 5 + 1) * .9, .3, 5);
+    while (flow.amb >= 1) {
+      flow.amb -= 1; flow.ambAcc += f5.v / tot5;
+      const v = flow.ambAcc >= .999; if (v) flow.ambAcc -= 1;
+      flow.spawn(paused ? 'b' : (v ? 'v' : 's'));
+    }
+  } else flow.amb = 0;
+}
+// Move and draw the particles along G's pipes (inP, sP, vP and, if present, the bypass bP).
+function particles(x, G, dt) {
+  for (let i = flow.P.length - 1; i >= 0; i--) {
+    const p = flow.P[i]; p.t += dt * p.sp; if (p.t < 0) continue;
+    let pth, col;
+    if (p.to === 'b') { if (!G.bP) { flow.P.splice(i, 1); continue; } pth = G.bP; col = C.raw; p.t += dt * p.sp * .3; }
+    else if (p.seg === 0) { pth = G.inP; col = C.raw; }
+    else if (p.seg === 1) { if (p.t >= 1) { p.seg = 2; p.t = 0; } continue; }
+    else { pth = p.to === 'v' ? G.vP : G.sP; col = p.to === 'v' ? C.saved : C.sent; }
+    if (p.t >= 1) {
+      if (p.to !== 'b' && p.seg === 0) { p.seg = 1; p.t = 0; p.sp *= 1.6; continue; }
+      flow.P.splice(i, 1); continue;
+    }
+    const [px, py, horiz] = pat(pth, p.t);
+    x.fillStyle = col;
+    const k = p.to === 'b' ? .6 : 1;
+    if (horiz) x.fillRect(px - 3.5 * k, py - 1 + p.j * 2 * k, 7 * k, 2); else x.fillRect(px - 1 + p.j * 2 * k, py - 3.5 * k, 2, 7 * k);
+  }
+}
 function drawFlow(dt, A) {
   const {x, w, h} = fit($('#flow')), G = geo(w, h), paused = !!(S.cfg && S.cfg.paused);
   flow.t += dt; flow.dash += dt * 22;
@@ -940,17 +1006,7 @@ function drawFlow(dt, A) {
   // A valve change stops whatever was travelling on the lines that just closed.
   if (flow.wasPaused !== paused) { flow.P = flow.P.filter(p => (p.to === 'b') === paused); flow.wasPaused = paused; }
   x.fillStyle = PIPE; for (const [tx, ty] of [[G.bx, G.ym], [G.jx, G.yc]]) { x.beginPath(); x.arc(tx, ty, 5.5, 0, 7); x.fill(); }
-  // Between records the pipes carry the real flow of the last 5 minutes: as many particles as
-  // tokens per minute (log scale), split in exactly the saved / sent proportion. No flow, no particles.
-  const f5 = A ? A.flow5 : {s: 0, v: 0}, tot5 = f5.s + f5.v;
-  if (tot5 > 0) {
-    flow.amb += dt * clamp(Math.log10(tot5 / 5 + 1) * .9, .3, 5);
-    while (flow.amb >= 1) {
-      flow.amb -= 1; flow.ambAcc += f5.v / tot5;
-      const v = flow.ambAcc >= .999; if (v) flow.ambAcc -= 1;
-      flow.spawn(paused ? 'b' : (v ? 'v' : 's'));
-    }
-  } else flow.amb = 0;
+  ambient(dt, A, paused);
 
   // compression unit
   const U = G.U;
@@ -994,22 +1050,7 @@ function drawFlow(dt, A) {
   }
 
   // particles
-  for (let i = flow.P.length - 1; i >= 0; i--) {
-    const p = flow.P[i]; p.t += dt * p.sp; if (p.t < 0) continue;
-    let pth, col;
-    if (p.to === 'b') { pth = G.bP; col = C.raw; p.t += dt * p.sp * .3; }
-    else if (p.seg === 0) { pth = G.inP; col = C.raw; }
-    else if (p.seg === 1) { if (p.t >= 1) { p.seg = 2; p.t = 0; } continue; }
-    else { pth = p.to === 'v' ? G.vP : G.sP; col = p.to === 'v' ? C.saved : C.sent; }
-    if (p.t >= 1) {
-      if (p.to !== 'b' && p.seg === 0) { p.seg = 1; p.t = 0; p.sp *= 1.6; continue; }
-      flow.P.splice(i, 1); continue;
-    }
-    const [px, py, horiz] = pat(pth, p.t);
-    x.fillStyle = col;
-    const k = p.to === 'b' ? .6 : 1;
-    if (horiz) x.fillRect(px - 3.5 * k, py - 1 + p.j * 2 * k, 7 * k, 2); else x.fillRect(px - 1 + p.j * 2 * k, py - 3.5 * k, 2, 7 * k);
-  }
+  particles(x, G, dt);
   flow.hopper = Math.max(0, flow.hopper - dt * .12);
 
   // instruments
@@ -1165,16 +1206,79 @@ function drawShares(A) {
     .map(([k, v]) => ({name: STAGE_NAMES[k] || k, v, c: k === 'unknown' ? C.dim2 : C.saved})), C.saved);
 }
 
+// ---------------- mini window ----------------
+// One feed pipe in, two out (to the LLM and saved), drawn with the same pipes, colours and
+// moving dashes as the PROCESS view, in a fixed 300 × 80 frame scaled to the canvas.
+const MG = (() => {
+  const U = {x: 112, y: 16, w: 78, h: 48}, ym = U.y + U.h / 2, ox = U.x + U.w * .74;
+  return {U, ox, inP: [[0, ym], [U.x, ym]], sP: [[ox, U.y], [ox, 6], [300, 6]], vP: [[ox, U.y + U.h], [ox, 74], [300, 74]]};
+})();
+function miniText(id, v, html) {
+  const el = document.getElementById(id); if (el._v === v) return; el._v = v;
+  if (html) el.innerHTML = v; else el.textContent = v;
+}
+function drawMini(dt, A) {
+  // the three percentages with their full counts (saved / processed tokens)
+  const two = (s, b) => b ? `<span>${fmt(s)}</span> <span>/ ${fmt(b)}</span>` : '<span>no output yet</span>';
+  miniText('m-all', A.allB ? pct(A.all / A.allB) : '—'); miniText('m-all-n', two(A.all, A.allB), true);
+  miniText('m-ses', A.sesB ? pct(A.ses / A.sesB) : '—'); miniText('m-ses-n', two(A.ses, A.sesB), true);
+  miniText('m-now', A.rb ? pct(A.rs / A.rb) : '—');
+  miniText('m-now-n', A.rb ? two(A.rs, A.rb) : `<span>no output in ${RANGE_NAMES[S.range]}</span>`, true);
+  $('#m-now-n').title = A.rb ? 'saved / processed tokens' : '';
+
+  const {x, w, h} = fit($('#m-flow')), paused = !!(S.cfg && S.cfg.paused), G = MG, U = G.U;
+  flow.t += dt; flow.dash += dt * 22;
+  x.clearRect(0, 0, w, h);
+  const k = Math.min(w / 300, h / 80); x.translate((w - 300 * k) / 2, (h - 80 * k) / 2); x.scale(k, k);
+  const busy = S.sqz.length && Date.now() - S.sqz[S.sqz.length - 1].t < 8000, spd = busy ? 2.2 : 1;
+  for (const [P, col] of [[G.inP, C.raw], [G.sP, C.sent], [G.vP, C.saved]]) pipe(x, P, !paused, col, spd);
+  ambient(dt, A, paused);
+  particles(x, G, dt);
+  // pipe labels
+  x.font = `600 7px ${MONO}`; x.textAlign = 'left'; x.fillStyle = C.raw; x.fillText('TOOL OUTPUT', 2, G.inP[0][1] - 8);
+  x.textAlign = 'right'; x.fillStyle = C.sent; x.fillText('LLM', 298, 20); x.fillStyle = C.saved; x.fillText('SAVED', 298, 67);
+  // compression unit, as in PROCESS: stage cells light up while they work, bars show each stage's share
+  rr(x, U.x, U.y, U.w, U.h, 4); x.fillStyle = '#0e1217'; x.fill();
+  x.strokeStyle = paused ? '#3d4654' : '#6b7889'; x.lineWidth = 1.5; x.stroke();
+  x.beginPath(); x.moveTo(U.x, U.y + 12); x.lineTo(U.x + U.w, U.y + 12); x.strokeStyle = '#3d4654'; x.lineWidth = 1; x.stroke();
+  x.textAlign = 'left'; x.font = `600 6.5px ${MONO}`; x.fillStyle = C.text; x.fillText('U-100', U.x + 5, U.y + 8.5);
+  x.fillStyle = C.dim; x.fillText('COMPR', U.x + 30, U.y + 8.5);
+  const nL = S.cfg ? S.cfg.levels.length : 5, turned = S.cfg ? clamp((S.cfg.level - 1) / (nL - 1), 0, 1) : .25;
+  x.beginPath(); x.arc(U.x + U.w - 7, U.y + 6, 2.6, 0, 7); x.fillStyle = paused ? '#1c242c' : `rgb(${lampRgb(turned)})`; x.fill();
+  const cw = (U.w - 8) / STAGES.length, cy0 = U.y + 16, ch = U.h - 20;
+  const sTot = [...A.stages.values()].reduce((t, v) => t + v, 0);
+  STAGES.forEach(([key], i) => {
+    const cx = U.x + 4 + i * cw, a = flow.act[key] || 0; flow.act[key] = Math.max(0, a - dt * .9);
+    if (a > .05) { x.fillStyle = `rgba(70,227,157,${a * .12})`; x.fillRect(cx + 1, cy0, cw - 2, ch); }
+    x.strokeStyle = a > .05 ? `rgba(70,227,157,${.35 + a * .65})` : '#3d4654'; x.lineWidth = 1; x.strokeRect(cx + 1, cy0, cw - 2, ch);
+    const bh = (ch - 4) * (sTot ? (A.stages.get(key) || 0) / sTot : 0);
+    x.fillStyle = paused ? C.dim2 : C.saved; x.fillRect(cx + cw / 2 - 1.5, cy0 + ch - 2 - bh, 3, bh);
+  });
+  if (paused) { x.fillStyle = 'rgba(11,13,16,.7)'; x.fillRect(U.x + 2, U.y + 13, U.w - 4, U.h - 15);
+    x.textAlign = 'center'; x.font = `600 7.5px ${MONO}`; x.fillStyle = C.warn; x.fillText('BYPASS', U.x + U.w / 2, U.y + U.h / 2 + 8); }
+  flow.hopper = Math.max(0, flow.hopper - dt * .12);
+}
+// Click: open PREZ. Drag: move the window (Windows does the moving). ×: hide.
+if (MINI) {
+  const m = $('#mini'); let down = null;
+  m.addEventListener('pointerdown', e => { down = e.button === 0 && !e.target.closest('#mx') ? [e.screenX, e.screenY] : null; });
+  m.addEventListener('pointermove', e => {
+    if (down && (e.buttons & 1) && Math.hypot(e.screenX - down[0], e.screenY - down[1]) > 4) { down = null; send({t: 'drag'}); }
+  });
+  m.addEventListener('pointerup', () => { if (down) { down = null; send({t: 'mini-open'}); } });
+  $('#mx').addEventListener('click', e => { e.stopPropagation(); send({t: 'mini-close'}); });
+}
+
 // ---------------- loop ----------------
 let last = performance.now(), lastAgg = 0, lastTip = 0;
 function loop(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   if (S.dirty || now - lastAgg > 500) {
     S.A = aggregate(); lastAgg = now; S.dirty = false;
-    if (S.visible) { drawSav(S.A); drawUse(S.A); drawShares(S.A); }
+    if (S.visible && !MINI) { drawSav(S.A); drawUse(S.A); drawShares(S.A); }
   }
-  if (S.visible) { drawKpis(S.A); drawFlow(dt, S.A); }
-  if (now - lastTip > 10000 && S.A) { lastTip = now;
+  if (S.visible) { if (MINI) drawMini(dt, S.A); else { drawKpis(S.A); drawFlow(dt, S.A); } }
+  if (!MINI && now - lastTip > 10000 && S.A) { lastTip = now;
     send({t: 'tip', v: `PREZ · ${S.cfg && S.cfg.paused ? 'paused' : 'running'}\nSaved this session: ${fmt(S.A.ses)} tokens\nAll time: ${fmt(S.A.all)} tokens`}); }
   requestAnimationFrame(loop);
 }

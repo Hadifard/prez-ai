@@ -289,6 +289,10 @@ tool output ─► per-command filter ─► ANSI / progress ─► blank lines 
 
 Closing the window keeps PREZ running in the tray. Quit from the tray icon's menu.
 
+While the window is minimized or closed, a small see-through window shows the all-time, session and current savings
+and the compressor at work (its lines move while PREZ compresses). It starts at the right edge of the screen; drag it
+anywhere and it comes back there. Click it to open PREZ; its **×** hides it until the window is minimized or closed again.
+
 ## Commands
 
 | Command | What it does |

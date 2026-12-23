@@ -11,12 +11,15 @@
 //! - Started with `--background` (at sign-in), it stays in the tray and opens
 //!   its window whenever Claude starts.
 //! - A second launch only brings the running window to the front.
+//! - While the window is minimized or closed, a small floating window
+//!   (`mini.rs`) shows the savings and the compressor at work.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod feed;
 mod icon;
 mod install;
+mod mini;
 mod watch;
 
 use prez_core::settings::{self, Config};
@@ -34,6 +37,9 @@ use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
 use tray_icon::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use wry::WebViewBuilder;
 
+/// The dashboard page; the mini window loads it too, in mini mode.
+const PAGE: &str = include_str!("../ui/index.html");
+
 /// Local port used only to tell a running PREZ to show its window.
 const INSTANCE_PORT: u16 = 47815;
 
@@ -42,6 +48,12 @@ enum UserEvent {
     Script(String),
     /// A message from the page.
     Ipc(String),
+    /// JavaScript to run in both pages (the data feed).
+    Feed(String),
+    /// A message from the mini window's page.
+    MiniIpc(String),
+    /// Start the data feed even if the mini page has not reported ready.
+    StartFeed,
     /// Bring the window to the front.
     Show,
     Menu(MenuId),
@@ -92,7 +104,7 @@ fn main() {
 
     let ipc = event_loop.create_proxy();
     let webview = WebViewBuilder::new()
-        .with_html(include_str!("../ui/index.html"))
+        .with_html(PAGE)
         .with_background_color((11, 13, 16, 255))
         .with_devtools(cfg!(debug_assertions))
         .with_ipc_handler(move |req| {
@@ -100,6 +112,12 @@ fn main() {
         })
         .build(&window)
         .expect("could not create the web view (is WebView2 installed?)");
+
+    // The floating mini window: the same page in mini mode, hidden until the main window goes away.
+    let mipc = event_loop.create_proxy();
+    let mini = mini::Mini::new(&event_loop, &PAGE.replacen("<head>", "<head><script>window.PREZ_MINI = true;</script>", 1), move |body| {
+        let _ = mipc.send_event(UserEvent::MiniIpc(body));
+    });
 
     // Tray icon and its menu.
     let open_item = MenuItem::new("Open PREZ", true, None);
@@ -152,6 +170,10 @@ fn main() {
     let mut started = false;
     // Tracked here: Window::is_visible() can report false for a maximized window.
     let mut shown = !background;
+    let mut minimized = false;
+    // The data feed starts once both pages can take it (the mini page may be missing).
+    let (mut main_ready, mut mini_ready) = (false, mini.is_none());
+    let mut range: u64 = 86_400_000;
 
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
@@ -163,32 +185,69 @@ fn main() {
             Event::UserEvent(UserEvent::Script(js)) => {
                 let _ = webview.evaluate_script(&js);
             }
+            Event::UserEvent(UserEvent::Feed(js)) => {
+                let _ = webview.evaluate_script(&js);
+                if let Some(m) = &mini {
+                    m.eval(&js);
+                }
+            }
+            Event::UserEvent(UserEvent::StartFeed) if !started => {
+                started = true;
+                start_feed(proxy.clone());
+            }
             Event::UserEvent(UserEvent::Show) => {
                 shown = true;
                 show(&window, &webview);
+                if let Some(m) = &mini {
+                    m.hide();
+                }
             }
             Event::UserEvent(UserEvent::Menu(id)) => {
                 if id == *open_item.id() {
                     shown = true;
                     show(&window, &webview);
+                    if let Some(m) = &mini {
+                        m.hide();
+                    }
                 } else if id == *pause_item.id() {
                     let mut c = Config::load();
                     c.paused = !c.paused;
                     let _ = c.save();
                     push_config(&webview, &c, None);
+                    if let Some(m) = &mini {
+                        push_config(m.view(), &c, None);
+                    }
                     pause_item.set_text(if c.paused { "Resume compression" } else { "Pause compression" });
                 } else if id == *quit_item.id() {
+                    if let Some(m) = &mini {
+                        m.hide();
+                    }
                     *control_flow = ControlFlow::Exit;
                 }
             }
             Event::UserEvent(UserEvent::Ipc(msg)) => {
                 let Ok(m) = serde_json::from_str::<Value>(&msg) else { return };
                 match m["t"].as_str().unwrap_or("") {
-                    "ready" if !started => {
-                        started = true;
+                    "ready" if !main_ready => {
+                        main_ready = true;
                         push_config(&webview, &Config::load(), Some(session_start));
                         let _ = webview.evaluate_script(&format!("prez.visible({shown})"));
-                        start_feed(proxy.clone());
+                        if mini_ready {
+                            let _ = proxy.send_event(UserEvent::StartFeed);
+                        } else {
+                            // Do not hold the dashboard up if the mini page never loads.
+                            let p = proxy.clone();
+                            thread::spawn(move || {
+                                thread::sleep(Duration::from_secs(4));
+                                let _ = p.send_event(UserEvent::StartFeed);
+                            });
+                        }
+                    }
+                    "range" => {
+                        range = m["v"].as_u64().unwrap_or(range);
+                        if let Some(mw) = &mini {
+                            mw.eval(&format!("prez.range({range})"));
+                        }
                     }
                     "run" | "pause" => {
                         let mut c = Config::load();
@@ -196,17 +255,26 @@ fn main() {
                         let _ = c.save();
                         pause_item.set_text(if c.paused { "Resume compression" } else { "Pause compression" });
                         push_config(&webview, &c, None);
+                        if let Some(mw) = &mini {
+                            push_config(mw.view(), &c, None);
+                        }
                     }
                     "level" => {
                         let mut c = Config::load();
                         c.level = m["v"].as_u64().unwrap_or(settings::RECOMMENDED_LEVEL as u64).clamp(1, settings::LEVELS.len() as u64) as u8;
                         let _ = c.save();
                         push_config(&webview, &c, None);
+                        if let Some(mw) = &mini {
+                            push_config(mw.view(), &c, None);
+                        }
                     }
                     "reset" => {
                         // Only the session counters start again; the history and all-time totals stay.
                         session_start = feed::now_ms();
                         push_config(&webview, &Config::load(), Some(session_start));
+                        if let Some(mw) = &mini {
+                            push_config(mw.view(), &Config::load(), Some(session_start));
+                        }
                     }
                     "install-hook" => {
                         let p = proxy.clone();
@@ -230,13 +298,83 @@ fn main() {
                     _ => {}
                 }
             }
-            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
-                // Keep running in the notification area.
-                window.set_visible(false);
-                let _ = webview.set_visible(false);
-                shown = false;
-                let _ = webview.evaluate_script("prez.visible(false)");
+            Event::UserEvent(UserEvent::MiniIpc(msg)) => {
+                let (Ok(m), Some(mw)) = (serde_json::from_str::<Value>(&msg), &mini) else { return };
+                match m["t"].as_str().unwrap_or("") {
+                    "ready" if !mini_ready => {
+                        mini_ready = true;
+                        push_config(mw.view(), &Config::load(), Some(session_start));
+                        mw.eval(&format!("prez.range({range})"));
+                        if main_ready {
+                            let _ = proxy.send_event(UserEvent::StartFeed);
+                        }
+                    }
+                    // A click on the mini window opens PREZ.
+                    "mini-open" => {
+                        mw.hide();
+                        shown = true;
+                        show(&window, &webview);
+                    }
+                    "mini-close" => mw.hide(),
+                    "drag" => mw.drag(),
+                    "jserr" => debug_log(&format!("mini page error: {}", m["m"])),
+                    _ => {}
+                }
             }
+            Event::WindowEvent { window_id, event, .. } if window_id == window.id() => match event {
+                WindowEvent::CloseRequested => {
+                    // Keep running in the notification area, with the mini window on screen.
+                    window.set_visible(false);
+                    let _ = webview.set_visible(false);
+                    shown = false;
+                    let _ = webview.evaluate_script("prez.visible(false)");
+                    if let Some(m) = &mini {
+                        m.show(&window);
+                    }
+                }
+                WindowEvent::Moved(_) => {
+                    if let Some(m) = &mini {
+                        m.track(&window);
+                    }
+                }
+                WindowEvent::Resized(_) => {
+                    // Minimized: the mini window appears; restored or maximized: it goes away.
+                    let now_min = window.is_minimized();
+                    if let Some(m) = &mini {
+                        m.track(&window);
+                    }
+                    if now_min != minimized {
+                        minimized = now_min;
+                        let _ = webview.evaluate_script(&format!("prez.visible({})", shown && !now_min));
+                        if let Some(m) = &mini {
+                            if now_min {
+                                m.show(&window);
+                            } else if shown {
+                                m.hide();
+                            }
+                        }
+                    }
+                }
+                WindowEvent::Focused(true) => {
+                    if let Some(m) = &mini {
+                        m.hide();
+                    }
+                }
+                _ => {}
+            },
+            Event::WindowEvent { window_id, event, .. } if mini.as_ref().is_some_and(|m| m.id() == window_id) => match event {
+                WindowEvent::Moved(p) => {
+                    if let Some(m) = &mini {
+                        m.moved(p);
+                    }
+                }
+                WindowEvent::CloseRequested => {
+                    if let Some(m) = &mini {
+                        m.hide();
+                    }
+                }
+                _ => {}
+            },
             _ => {}
         }
     });
@@ -295,7 +433,7 @@ fn start_feed(proxy: EventLoopProxy<UserEvent>) {
                 last_hook = Instant::now();
             }
             if let Some(batch) = feed.poll() {
-                if proxy.send_event(UserEvent::Script(format!("prez.ingest({batch})"))).is_err() {
+                if proxy.send_event(UserEvent::Feed(format!("prez.ingest({batch})"))).is_err() {
                     return;
                 }
             }

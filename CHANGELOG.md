@@ -4,6 +4,10 @@ PREZ by Hadi Sarhangi Fard · https://github.com/Hadifard/prez-ai
 
 ## Unreleased
 
+- **Mini window.** While the dashboard is minimized or closed, a small frameless, see-through window (a fifth of
+  the screen wide, a sixth high) shows all-time, session and range savings with full counts, and a compressor with
+  one pipe in and two out whose lines move as in the PROCESS view. It opens at the right edge, a sixth of the screen
+  from the top, remembers where it is dragged, opens PREZ on a click and hides with its ×.
 - Dashboard: *Saved · all time* is a fixed total again (the range buttons change only SAVING, Context avoided and
   LLM usage). Both room cards show the share saved in larger blue type above when the count started.
 
