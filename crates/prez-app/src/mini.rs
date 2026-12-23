@@ -11,7 +11,7 @@
 //! - First shown against the right edge of the screen, a sixth of the screen
 //!   height from the top; after the user drags it, it comes back where they
 //!   left it (kept in `<prez home>/mini.json`).
-//! - A click opens PREZ; the × hides it until the main window goes away again.
+//! - A double-click opens PREZ; the red × hides it until the main window goes away again.
 
 use crate::feed;
 use crate::UserEvent;

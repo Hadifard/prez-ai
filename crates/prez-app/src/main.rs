@@ -309,7 +309,7 @@ fn main() {
                             let _ = proxy.send_event(UserEvent::StartFeed);
                         }
                     }
-                    // A click on the mini window opens PREZ.
+                    // A double-click on the mini window opens PREZ.
                     "mini-open" => {
                         mw.hide();
                         shown = true;

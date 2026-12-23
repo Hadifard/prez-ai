@@ -199,8 +199,10 @@ html.mini #mini{display:flex;flex-direction:column;position:fixed;inset:0;isolat
   background:radial-gradient(ellipse at 50% 25%,rgba(70,227,157,.08),transparent 62%),rgba(11,13,16,.84);
   -webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent),linear-gradient(180deg,transparent,#000 9%,#000 91%,transparent);
   -webkit-mask-composite:source-in;mask-composite:intersect}
-#mini .mx{position:absolute;top:2px;right:6px;width:16px;height:16px;padding:0;border:0;border-radius:3px;background:none;color:var(--mid);font:14px/16px var(--sans);cursor:pointer;z-index:1}
-#mini .mx:hover{color:var(--text);background:rgba(255,255,255,.08)}
+/* close button: a red square with a white × */
+#mini .mx{position:absolute;top:4px;right:6px;width:17px;height:17px;padding:0 0 1px;display:grid;place-items:center;border:1px solid #f0786f;border-radius:2px;background:#c42b1c;color:#fff;font:600 14px/1 var(--sans);cursor:pointer;z-index:1;box-shadow:0 1px 3px rgba(0,0,0,.6)}
+#mini .mx:hover{background:#e81123;border-color:#ff9a92}
+#mini .mx:active{background:#a51d12}
 #mini .mk{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:3vw;align-items:start;text-align:center}
 #mini .ml{font-size:max(8px,5vh);font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#9fb2c2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #mini .mp{font-weight:300;font-size:12.5vh;line-height:1.08;font-variant-numeric:tabular-nums;white-space:nowrap;color:#4da3ff}
@@ -386,9 +388,9 @@ html.mini #mini{display:flex;flex-direction:column;position:fixed;inset:0;isolat
 <div id="modal"><div class="box"><h3 id="m-title"></h3><p id="m-body"></p>
   <div class="acts"><button class="btn" id="m-cancel">Cancel</button><button class="btn" id="m-ok"></button></div></div></div>
 <div id="tip"></div>
-<div id="mini" title="Click to open PREZ · drag to move">
+<div id="mini" title="Double-click to open PREZ · drag to move">
   <div class="mbg"></div>
-  <button class="mx" id="mx" title="Hide until the PREZ window is minimized or closed again">×</button>
+  <button class="mx" id="mx" title="Close (comes back when the PREZ window is minimized or closed again)">×</button>
   <div class="mk">
     <div><div class="ml">All time</div><div class="mp" id="m-all">—</div><div class="mn" id="m-all-n"></div></div>
     <div class="mh"><div class="ml">Saving · <span class="rl">24h</span></div><div class="mp" id="m-now">—</div><div class="mn" id="m-now-n"></div></div>
@@ -1258,14 +1260,15 @@ function drawMini(dt, A) {
     x.textAlign = 'center'; x.font = `600 7.5px ${MONO}`; x.fillStyle = C.warn; x.fillText('BYPASS', U.x + U.w / 2, U.y + U.h / 2 + 8); }
   flow.hopper = Math.max(0, flow.hopper - dt * .12);
 }
-// Click: open PREZ. Drag: move the window (Windows does the moving). ×: hide.
+// Double-click: open PREZ. Drag: move the window (Windows does the moving). ×: hide.
 if (MINI) {
   const m = $('#mini'); let down = null;
   m.addEventListener('pointerdown', e => { down = e.button === 0 && !e.target.closest('#mx') ? [e.screenX, e.screenY] : null; });
   m.addEventListener('pointermove', e => {
     if (down && (e.buttons & 1) && Math.hypot(e.screenX - down[0], e.screenY - down[1]) > 4) { down = null; send({t: 'drag'}); }
   });
-  m.addEventListener('pointerup', () => { if (down) { down = null; send({t: 'mini-open'}); } });
+  m.addEventListener('pointerup', () => { down = null; });
+  m.addEventListener('dblclick', e => { if (!e.target.closest('#mx')) send({t: 'mini-open'}); });
   $('#mx').addEventListener('click', e => { e.stopPropagation(); send({t: 'mini-close'}); });
 }
 
