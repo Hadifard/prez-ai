@@ -2,7 +2,7 @@
 
 PREZ by Hadi Sarhangi Fard · https://github.com/Hadifard/prez-ai
 
-## Unreleased
+## 0.2.2 (2026-12-24)
 
 - **Mini window.** While the dashboard is minimized or closed, a small frameless, see-through window (a fifth of
   the screen wide, a sixth high) shows all-time, session and range savings with full counts, and a compressor with
