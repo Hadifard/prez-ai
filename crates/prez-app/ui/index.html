@@ -12,7 +12,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PREZ</title>
 <script>
-window.addEventListener('error', function (e) { try { window.ipc.postMessage(JSON.stringify({t: 'jserr', m: 'early: ' + e.message + ' @' + e.lineno + ':' + e.colno})); } catch (_) {} });
+window.addEventListener('error', function (e) { if (window.prez) return; try { window.ipc.postMessage(JSON.stringify({t: 'jserr', m: 'early: ' + e.message + ' @' + e.lineno + ':' + e.colno})); } catch (_) {} });
 </script>
 <style>
 :root{
@@ -406,7 +406,8 @@ html.mini #mini{display:flex;flex-direction:column;position:fixed;inset:0;isolat
 // The floating mini window loads this page too, with PREZ_MINI set.
 const MINI = !!window.PREZ_MINI; if (MINI) document.documentElement.classList.add('mini');
 const send = o => { try { window.ipc.postMessage(JSON.stringify(o)); } catch (_) {} };
-window.addEventListener('error', e => send({t: 'jserr', m: e.message + ' @' + e.lineno}));
+const errSent = new Set();  // each error is reported once, not on every frame
+window.addEventListener('error', e => { const m = e.message + ' @' + e.lineno; if (!errSent.has(m)) { errSent.add(m); send({t: 'jserr', m}); } });
 const $ = s => document.querySelector(s);
 const NF = new Intl.NumberFormat('en-US');
 const fmt = n => NF.format(Math.round(n));
@@ -627,15 +628,19 @@ function aggregate() {
   const A = {from, N, step, covC: 0, covP: 0, all: 0, allB: 0, sesB: 0, allN: 0, first: null, ses: 0, sesN: 0, rb: 0, ra: 0, rN: 0,
     nowB: 0, nowA: 0, nowN: 0, cmds: new Map(), stages: new Map(),
     bS: new Float64Array(N), bV: new Float64Array(N), u: {a: 0, o: 0, r: 0, w: 0}, fresh: 0, turns: 0,
-    bu: {a: new Float64Array(N), o: new Float64Array(N), r: new Float64Array(N), w: new Float64Array(N)}, flow5: {s: 0, v: 0}, byLvl: new Map(), byLvl5: new Map(), byp5: 0};
+    bu: {a: new Float64Array(N), o: new Float64Array(N), r: new Float64Array(N), w: new Float64Array(N)}, flow5: {s: 0, v: 0}, fmin: 5, byLvl: new Map(), byLvl5: new Map(), byp5: 0};
   const add = (m, l, a, b) => { const o = m.get(l) || {a: 0, b: 0}; o.a += a; o.b += b; m.set(l, o); };
+  // The flow is measured over the last 5 minutes, or back to the last compressed output if that is longer ago:
+  // while nothing comes in it eases down, true to the average, and the pipes never stand still.
+  let lastC = 0; for (const e of S.sqz) if (e.kind === 'c' && e.after < e.before && e.t > lastC) lastC = e.t;
+  const win = lastC ? Math.max(300e3, now - lastC + 1) : 300e3; A.fmin = win / 60e3;
   for (const e of S.sqz) {
     const saved = Math.max(0, e.before - e.after);
     A.all += saved; A.allB += e.before; if (e.kind === 'c') { A.allN++; A.first = A.first === null ? e.t : Math.min(A.first, e.t); }
     if (e.t >= S.sessionStart) { A.ses += saved; A.sesB += e.before; if (e.kind === 'c') A.sesN++; }
     if (now - e.t < 900e3 && e.kind === 'c') { A.nowB += e.before; A.nowA += e.after; A.nowN++; }
     const lv = e.kind === 'c' ? levelAt(e.t) : 0;  // 0: passed through, the same at every level
-    if (now - e.t < 300e3) { A.flow5.s += e.after; A.flow5.v += saved; if (lv) add(A.byLvl5, lv, e.after, e.before); else A.byp5 += e.before; }
+    if (now - e.t < win) { A.flow5.s += e.after; A.flow5.v += saved; if (lv) add(A.byLvl5, lv, e.after, e.before); else A.byp5 += e.before; }
     if (now - e.t < 900e3 && e.kind === 'c') A.covC += e.before;
     if (e.t < from) continue;
     A.rb += e.before; A.ra += e.after; A.rN++; add(A.byLvl, lv, e.after, e.before);
@@ -644,7 +649,7 @@ function aggregate() {
     if (saved > st) A.stages.set('unknown', (A.stages.get('unknown') || 0) + saved - st);
     const i = Math.min(N - 1, (e.t - from) / step | 0); A.bS[i] += e.after; A.bV[i] += saved;
   }
-  for (const p of S.pass) if (now - p.t < 300e3) { A.flow5.s += p.before; add(A.byLvl5, 0, p.before, p.before); }
+  for (const p of S.pass) if (now - p.t < win) { A.flow5.s += p.before; add(A.byLvl5, 0, p.before, p.before); }
   for (const u of S.usage.values()) {
     if (u.t < from) continue;
     A.turns++; const i = Math.min(N - 1, (u.t - from) / step | 0);
@@ -782,7 +787,7 @@ function passing(m, L) {
 function gauges(dt, A, paused) {
   const L = S.cfg ? clamp(flow.rot.lvl / STEP, 0, S.cfg.levels.length - 1) + 1 : 2;
   const R = passing(A ? A.byLvl : new Map(), L), F = passing(A ? A.byLvl5 : new Map(), L), rate = R.b ? 1 - R.a / R.b : 0;
-  const byp5 = A ? A.byp5 : 0, total = (F.b + byp5) / 5, now = F.b ? 1 - F.a / F.b : rate;
+  const byp5 = A ? A.byp5 : 0, total = (F.b + byp5) / (A ? A.fmin : 5), now = F.b ? 1 - F.a / F.b : rate;
   const to = paused ? {c: 0, s: 0, v: 0} : {c: rate, s: total * (1 - now), v: total * now};
   flow.est = !paused && (R.est || F.est); flow.estF = flow.est || (!paused && byp5 > 0);
   flow.byp += paused ? (1 - flow.byp) * Math.min(1, dt / 1.5) : -flow.byp * Math.min(1, dt / .12);
@@ -795,8 +800,9 @@ function gauges(dt, A, paused) {
   }
   // both flow gauges share one scale that fits the whole incoming flow: 1k, 2k, 5k, 10k …
   if (total > flow.max || total < flow.max * .16 || !flow.max) { let m = 1000; const st = [2, 2.5, 2]; for (let i = 0; m < total * 1.08; i++) m *= st[i % 3]; flow.max = m; }
-  const run = v => v > .5 ? .7 + 2.3 * Math.sqrt(clamp(v / flow.max, 0, 1)) : 0;
-  flow.ph.s += dt * 22 * run(flow.g.s[0]); flow.ph.v += dt * 22 * run(flow.g.v[0]); flow.ph.f += dt * 22 * run(total);
+  // an open pipe always moves, faster with more flow; only the ones XV-102 shuts run out and stop
+  const run = (v, open) => open || v > .5 ? .7 + 2.3 * Math.sqrt(clamp(v / flow.max, 0, 1)) : 0;
+  flow.ph.s += dt * 22 * run(flow.g.s[0], !paused); flow.ph.v += dt * 22 * run(flow.g.v[0], !paused); flow.ph.f += dt * 22 * run(total, true);
 }
 // Pointer gauge on a tapped pipe. (tx, ty) is the tap, dir 1 = gauge below it, -1 = above.
 function gauge(x, tx, ty, dir, R, stem, v, o) {
@@ -1028,12 +1034,12 @@ function handwheel(x, id, cx, cy, r, ang, color, live) {
   x.beginPath(); x.arc(0, -r, 4.2, 0, Math.PI * 2); x.fillStyle = color; x.fill(); x.strokeStyle = '#0b0e12'; x.lineWidth = 1.2; x.stroke();
   x.restore();
 }
-// Between records the pipes carry the real flow of the last 5 minutes: as many particles as
-// tokens per minute (log scale), split in exactly the saved / sent proportion. No flow, no particles.
+// Between records the pipes carry the measured flow (see aggregate): as many particles as tokens per
+// minute (log scale), split in exactly the saved / sent proportion. Nothing recorded yet, no particles.
 function ambient(dt, A, paused) {
   const f5 = A ? A.flow5 : {s: 0, v: 0}, tot5 = f5.s + f5.v;
   if (tot5 > 0) {
-    flow.amb += dt * clamp(Math.log10(tot5 / 5 + 1) * .9, .3, 5);
+    flow.amb += dt * clamp(Math.log10(tot5 / A.fmin + 1) * .9, .3, 5);
     while (flow.amb >= 1) {
       flow.amb -= 1; flow.ambAcc += f5.v / tot5;
       const v = flow.ambAcc >= .999; if (v) flow.ambAcc -= 1;
@@ -1141,7 +1147,7 @@ function drawFlow(dt, A) {
 
   // instruments
   // ≈ marks an expected value: at a new level, or after a bypass, until compressed outputs replace it
-  const g = flow.g, eq = e => e ? '≈' : '', end = cmp(flow.max).replace('.0', ''), perMin = v => eq(flow.estF) + (v < 9999.5 ? fmt(Math.round(v)) : cmp(v));
+  const g = flow.g, eq = e => e ? '≈' : '', end = cmp(flow.max).replace('.0', ''), perMin = v => !paused && v > .01 && v < .5 ? '<1' : eq(flow.estF) + (v < 9999.5 ? fmt(Math.round(v)) : cmp(v));
   gauge(x, G.fx, G.yc + 5, 1, G.dr, G.st, g.s[0], {max: flow.max, end, tag: 'FT-201', color: C.sent, text: perMin(g.s[0]), unit: 'tok/min'});
   gauge(x, G.fx - G.fs, G.yv - 5, -1, G.dr, G.st, g.v[0], {max: flow.max, end, tag: 'FT-301', color: C.saved, text: perMin(g.v[0]), unit: 'tok/min'});
   gauge(x, G.dial[0], G.dial[1], 1, G.dr, G.st, g.c[0], {max: 1, end: '100', tag: 'PI-100', color: C.saved, text: eq(flow.est) + pct(g.c[0]), unit: 'saving', side: -1});
@@ -1381,6 +1387,7 @@ if (MINI) {
 // ---------------- loop ----------------
 let last = performance.now(), lastAgg = 0, lastTip = 0;
 function loop(now) {
+  requestAnimationFrame(loop);  // first, so that an error in one frame cannot stop the animation
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   if (S.dirty || now - lastAgg > 500) {
     S.A = aggregate(); lastAgg = now; S.dirty = false;
@@ -1389,7 +1396,6 @@ function loop(now) {
   if (S.visible) { if (MINI) drawMini(dt, S.A); else { drawKpis(S.A); drawFlow(dt, S.A); } }
   if (!MINI && now - lastTip > 10000 && S.A) { lastTip = now;
     send({t: 'tip', v: `PREZ · ${S.cfg && S.cfg.paused ? 'paused' : 'running'}\nSaved this session: ${fmt(S.A.ses)} tokens\nAll time: ${fmt(S.A.all)} tokens`}); }
-  requestAnimationFrame(loop);
 }
 legend();
 addEventListener('resize', () => S.dirty = true);

@@ -22,3 +22,11 @@ jobs:
       - name: Build dashboard (Windows)
         if: runner.os == 'Windows'
         run: cargo build -p prez-app
+  # The PROCESS animation must move in every state: fresh output, none for hours, bypass, mini window.
+  animation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --user --break-system-packages playwright==1.62.0
+      - run: python3 crates/prez-app/ui/check_animation.py

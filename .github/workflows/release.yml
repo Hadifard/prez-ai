@@ -12,6 +12,15 @@ on:
 permissions:
   contents: write
 jobs:
+  # The PROCESS animation must move in every state: fresh output, none for hours, bypass, mini window.
+  animation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --user --break-system-packages playwright==1.62.0
+      - run: python3 crates/prez-app/ui/check_animation.py
+
   windows:
     strategy:
       fail-fast: false
@@ -103,7 +112,7 @@ jobs:
           path: out/*
 
   release:
-    needs: [windows, linux, macos]
+    needs: [animation, windows, linux, macos]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
