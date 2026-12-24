@@ -354,7 +354,7 @@ html.mini #mini{display:flex;flex-direction:column;position:fixed;inset:0;isolat
   <section class="main">
     <div class="panel">
       <div class="ph"><span class="t">Process</span><span class="lbl" id="flowstate"></span>
-        <div class="r"><span class="hint">turn the handwheel · click the bypass valve</span><span class="last" id="last" hidden></span></div></div>
+        <div class="r"><span class="hint">turn the handwheel · click the 3-way valve</span><span class="last" id="last" hidden></span></div></div>
       <div class="pb"><canvas id="flow" class="fill"></canvas></div>
     </div>
     <div class="panel">
@@ -739,17 +739,17 @@ function renderLog() {
 
 // ---------------- process schematic ----------------
 // The level handwheel (HV-100) stands on the compressor; turning it sets the
-// compression level. XV-102 is a quarter-turn on/off bypass valve: lever
-// along the pipe = open = paused.
+// compression level. XV-102 is a three-way valve where the bypass leaves the feed pipe: its
+// lever points at the open outlet, to the compressor or, when paused, up into the bypass.
 const STEP = Math.PI / 3, BYP_OPEN = Math.PI / 2;
 const METAL = '#a7b2c0', PIPE = '#475364', INNER = '#0c1015';
 const flow = {
   P: [], t: 0, hopper: 0, act: {}, tag: [], llmPulse: 0, dash: 0, amb: 0, ambAcc: 0,
   wheels: [], drag: null, press: null, hover: null, rot: {lvl: STEP, byp: 0},
   lvls: [],                                    // [time, level until then], for each turn of HV-100
-  byp: 0, max: 0, est: false,                  // bypass 0 … 1, full scale of the flow gauges, expected values
+  byp: 0, max: 0, est: false, estF: false,     // bypass 0 … 1, full scale of the flow gauges, expected values (all, flows only)
   g: {c: [0, 0], s: [0, 0], v: [0, 0]},        // needles: [value, speed]
-  ph: {in: 0, s: 0, v: 0, b: 0},               // how far the dashes have moved in each pipe
+  ph: {f: 0, s: 0, v: 0},                      // how far the dashes have moved: feed (and bypass), LLM, saved
   event(e) {
     const bypass = e.kind === 'b';
     const ratio = e.before ? Math.max(0, e.before - e.after) / e.before : 0;
@@ -777,14 +777,14 @@ function passing(m, L) {
   for (const [l, o] of m) { const k = l && Math.abs(L - l) > .02 ? (1 - b) / (1 - BENCH[l - 1]) : 1; if (k !== 1) est = true; a += Math.min(o.b, o.a * k); tot += o.b; }
   return {a, b: tot, est};
 }
-// The needles, moved towards what the valves let through. Blue + green is always the incoming flow.
-// XV-102 opened: they sink slowly, as pressure bleeds off; closed again: they jump back. HV-100: they follow it.
+// The needles, moved towards what the valves let through. Blue + green is the flow into the compressor.
+// XV-102 on bypass: nothing enters it and they sink slowly, as pressure bleeds off; back to the compressor: they jump back. HV-100: they follow it.
 function gauges(dt, A, paused) {
   const L = S.cfg ? clamp(flow.rot.lvl / STEP, 0, S.cfg.levels.length - 1) + 1 : 2;
   const R = passing(A ? A.byLvl : new Map(), L), F = passing(A ? A.byLvl5 : new Map(), L), rate = R.b ? 1 - R.a / R.b : 0;
   const byp5 = A ? A.byp5 : 0, total = (F.b + byp5) / 5, now = F.b ? 1 - F.a / F.b : rate;
-  const to = paused ? {c: 0, s: total, v: 0} : {c: rate, s: total * (1 - now), v: total * now};
-  flow.est = !paused && (R.est || F.est);
+  const to = paused ? {c: 0, s: 0, v: 0} : {c: rate, s: total * (1 - now), v: total * now};
+  flow.est = !paused && (R.est || F.est); flow.estF = flow.est || (!paused && byp5 > 0);
   flow.byp += paused ? (1 - flow.byp) * Math.min(1, dt / 1.5) : -flow.byp * Math.min(1, dt / .12);
   for (const k of ['c', 's', 'v']) {
     const n = flow.g[k], unit = k === 'c' ? 1 : Math.max(flow.max, 1);
@@ -796,7 +796,7 @@ function gauges(dt, A, paused) {
   // both flow gauges share one scale that fits the whole incoming flow: 1k, 2k, 5k, 10k …
   if (total > flow.max || total < flow.max * .16 || !flow.max) { let m = 1000; const st = [2, 2.5, 2]; for (let i = 0; m < total * 1.08; i++) m *= st[i % 3]; flow.max = m; }
   const run = v => v > .5 ? .7 + 2.3 * Math.sqrt(clamp(v / flow.max, 0, 1)) : 0;
-  flow.ph.s += dt * 22 * run(flow.g.s[0]); flow.ph.v += dt * 22 * run(flow.g.v[0]); flow.ph.in += dt * 22 * run(total) * (1 - flow.byp); flow.ph.b += dt * 22 * run(total);
+  flow.ph.s += dt * 22 * run(flow.g.s[0]); flow.ph.v += dt * 22 * run(flow.g.v[0]); flow.ph.f += dt * 22 * run(total);
 }
 // Pointer gauge on a tapped pipe. (tx, ty) is the tap, dir 1 = gauge below it, -1 = above.
 function gauge(x, tx, ty, dir, R, stem, v, o) {
@@ -833,22 +833,23 @@ function geo(w, h) {
   const fy = floorY(h), tw = clamp(w * .045, 50, 66);
   const U = {x: w * .34, y: h * .36, w: w * .27, h: h * .24};
   const ym = U.y + U.h / 2, tx = w - 34 - tw;
-  const yb = Math.max(40, h * .1), yc = h * .23;
+  const yc = h * .23;
   const T1 = {x: 34, y: h * .2, w: tw, h: fy + 3 - h * .2};
   const T2 = {x: tx, y: yc - h * .14, w: tw, h: h * .3};
   const T3 = {x: tx, y: fy + 3 - h * .3, w: tw, h: h * .3};
+  const yb = T2.y + Math.max(12, T2.h * .12);  // the bypass has its own inlet on TK-201, above the blue one
   const yv = T3.y + T3.h * .72;
   const t1r = T1.x + T1.w, ox = U.x + U.w * .74;
-  const bx = t1r + (U.x - t1r) * .25, jx = ox + (T2.x - ox) * .45, vx = bx + (U.x - bx) * .42;
+  const bx = t1r + (U.x - t1r) * .25, jx = ox + (T2.x - ox) * .45;
   const wr = clamp(h * .06, 16, 27);
   const st = clamp(h * .03, 9, 15), dr = clamp(Math.min((yv - yc - 10 - 2 * st - clamp(h * .028, 8, 16)) / 4, (fy - U.y - U.h - st - 3) / 2), 18, 48) * .75;
-  return {fy, ym, yb, yc, yv, T1, T2, T3, U, bx, jx, ox, wr, dr, st, fx: Math.max(jx + 18, Math.min(jx + (T2.x - jx) * .36, T2.x - dr - 68)), fs: 2 * dr,
-    wh: [U.x + U.w * .3, U.y - wr - 16], v2: [vx, yb], lamp: [U.x + U.w + 30, U.y + 14], bea: [vx + 46, yb - 17],
+  return {fy, ym, yb, yc, yv, T1, T2, T3, U, bx, ox, wr, dr, st, fx: Math.max(jx + 18, Math.min(jx + (T2.x - jx) * .36, T2.x - dr - 68)), fs: 2 * dr,
+    wh: [U.x + U.w * .3, U.y - wr - 16], lamp: [U.x + U.w + 30, U.y + 14], alarm: [bx + (U.x - bx) * .46, (yb + ym) / 2 - 6, clamp(h / 330, .92, 1.3)],
     dial: [U.x + U.w / 2, U.y + U.h],
     inP: [[t1r, ym], [U.x, ym]],
     sP: [[ox, U.y], [ox, yc], [T2.x, yc]],
     vP: [[ox, U.y + U.h], [ox, yv], [T3.x, yv]],
-    bP: [[t1r, ym], [bx, ym], [bx, yb], [jx, yb], [jx, yc], [T2.x, yc]]};
+    bP: [[t1r, ym], [bx, ym], [bx, yb], [T2.x, yb]]};
 }
 function plen(P) { let L = 0; for (let i = 1; i < P.length; i++) L += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); return L; }
 function pat(P, t) {
@@ -862,8 +863,8 @@ function pat(P, t) {
 }
 function path(x, P) { x.beginPath(); P.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); }
 // phase and on (0 … 1) are set where a gauge drives the pipe; otherwise the dashes run with flow.dash.
-function pipe(x, P, active, color, speed, thin, phase, on = 1) {
-  const W = thin ? [6, 3.4, 1.4] : [10, 6.5, 2];
+function pipe(x, P, active, color, speed, phase, on = 1) {
+  const W = [10, 6.5, 2];
   x.lineJoin = 'round'; x.lineCap = 'butt'; path(x, P);
   x.strokeStyle = PIPE; x.lineWidth = W[0]; x.stroke();
   if (active) { x.strokeStyle = color; x.globalAlpha = .35 * on; x.stroke(); x.globalAlpha = 1; }
@@ -953,38 +954,53 @@ function lamp(x, cx, cy, on, rgb) {
   x.strokeStyle = '#5d6773'; x.lineWidth = 1.3; x.beginPath(); x.arc(cx, cy, 8.5, 0, 7);
   x.moveTo(cx - 8.5, cy); x.lineTo(cx + 8.5, cy); x.moveTo(cx, cy - 8.5); x.lineTo(cx, cy + 8.5); x.stroke();
 }
-// Rotating mine alarm beacon: dark when off, sweeping amber flashes when on.
-function beacon(x, cx, cy, on, t) {
+// Round industrial alarm light on the wall: cast base, red glass, wire mesh in front of it.
+// Dark when off; when on, a reflector turns behind the glass and its light sweeps the wall.
+function alarmLight(x, cx, cy, k, on, t) {
   const a = t * 5.5, flash = Math.max(0, Math.cos(a)) ** 3;
+  x.save(); x.translate(cx, cy); x.scale(k, k);
   if (on) {
-    const g = x.createRadialGradient(cx, cy, 3, cx, cy, 64);
-    g.addColorStop(0, `rgba(255,128,32,${.25 + .45 * flash})`); g.addColorStop(1, 'rgba(255,128,32,0)');
-    x.fillStyle = g; x.beginPath(); x.arc(cx, cy, 64, 0, 7); x.fill();
-    for (const s of [0, Math.PI]) { const b = a + s; x.beginPath(); x.moveTo(cx, cy - 2); x.arc(cx, cy - 2, 78, b - .2, b + .2); x.closePath();
-      x.fillStyle = 'rgba(255,150,50,.11)'; x.fill(); }
+    const g = x.createRadialGradient(0, 0, 5, 0, 0, 66);
+    g.addColorStop(0, `rgba(255,48,36,${.3 + .45 * flash})`); g.addColorStop(1, 'rgba(255,48,36,0)');
+    x.fillStyle = g; x.beginPath(); x.arc(0, 0, 66, 0, 7); x.fill();
+    for (const s of [0, Math.PI]) { x.beginPath(); x.moveTo(0, 0); x.arc(0, 0, 74, a + s - .2, a + s + .2); x.closePath(); x.fillStyle = 'rgba(255,70,52,.13)'; x.fill(); }
   }
-  x.fillStyle = '#2c3641'; x.fillRect(cx - 11, cy + 6, 22, 5); x.fillRect(cx - 8, cy + 3, 16, 3);
-  x.beginPath(); x.moveTo(cx - 8, cy + 3); x.lineTo(cx - 8, cy - 3); x.arc(cx, cy - 3, 8, Math.PI, 0); x.lineTo(cx + 8, cy + 3); x.closePath();
-  x.fillStyle = on ? `rgb(255,${105 + Math.round(70 * flash)},${25 + Math.round(40 * flash)})` : '#3b2a1a'; x.fill();
-  if (on) { const hx = cx + Math.sin(a) * 5; x.fillStyle = 'rgba(255,240,200,.85)'; x.fillRect(hx - 1.5, cy - 9, 3, 10); }
-  x.strokeStyle = '#5d6773'; x.lineWidth = 1.1; x.beginPath();
-  for (const dx of [-4, 0, 4]) { x.moveTo(cx + dx, cy + 3); x.lineTo(cx + dx, cy - 9 + Math.abs(dx) * .4); } x.stroke();
+  const disc = (r, dx = 0, dy = 0) => { x.beginPath(); x.arc(dx, dy, r, 0, 7); };
+  // base with four bolts
+  disc(14.5, 1.2, 2); x.fillStyle = 'rgba(0,0,0,.5)'; x.fill();
+  const m = x.createLinearGradient(-14, -14, 14, 14); m.addColorStop(0, '#56616e'); m.addColorStop(1, '#262e37'); disc(14.5); x.fillStyle = m; x.fill(); x.strokeStyle = '#0a0e12'; x.lineWidth = 1; x.stroke();
+  for (let i = 0; i < 4; i++) { const b = Math.PI * (.25 + i / 2); disc(1.2, Math.cos(b) * 12.2, Math.sin(b) * 12.2); x.fillStyle = '#a7b2c0'; x.fill(); }
+  // glass
+  const c = x.createRadialGradient(on ? Math.sin(a) * 4 : -2.5, -2.5, 1, 0, 0, 10);
+  if (on) { c.addColorStop(0, `rgb(255,${120 + Math.round(120 * flash)},${95 + Math.round(120 * flash)})`); c.addColorStop(.5, '#ff3a2c'); c.addColorStop(1, '#a81410'); }
+  else { c.addColorStop(0, '#7a2520'); c.addColorStop(1, '#33100e'); }
+  disc(9); x.fillStyle = c; x.fill();
+  // wire mesh, each wire with its shadow on the glass
+  x.save(); x.clip();
+  for (const [col, d] of [['rgba(0,0,0,.45)', .8], ['#a3aebb', 0]]) { x.strokeStyle = col; x.lineWidth = 1; x.beginPath();
+    for (const v of [-4.4, 0, 4.4]) { x.moveTo(v * .8 + d, -10); x.quadraticCurveTo(v * 1.25 + d, 0, v * .8 + d, 10); x.moveTo(-10, v * .8 + d); x.quadraticCurveTo(0, v * 1.25 + d, 10, v * .8 + d); } x.stroke(); }
+  x.restore();
+  disc(9); x.strokeStyle = '#0a0e12'; x.lineWidth = 3.4; x.stroke(); x.strokeStyle = '#a7b2c0'; x.lineWidth = 1.9; x.stroke();
+  x.restore();
 }
-// Quarter-turn ball valve, side view: ang 0 = lever across the pipe (closed), π/2 = along it (open).
-function ballValve(x, cx, cy, ang, live) {
-  const open = ang > BYP_OPEN / 2, col = open ? C.warn : METAL, s = 7;
-  if (live) { x.beginPath(); x.arc(cx, cy - 6, 22, 0, 7); x.fillStyle = col; x.globalAlpha = .08; x.fill(); x.globalAlpha = 1; }
-  x.fillStyle = '#6b7685'; x.fillRect(cx - s - 6, cy - s - 1, 3, 2 * s + 2); x.fillRect(cx + s + 3, cy - s - 1, 3, 2 * s + 2);
-  x.beginPath(); x.moveTo(cx - s - 3, cy - s); x.lineTo(cx, cy); x.lineTo(cx - s - 3, cy + s); x.closePath();
-  x.moveTo(cx + s + 3, cy - s); x.lineTo(cx, cy); x.lineTo(cx + s + 3, cy + s); x.closePath();
-  x.fillStyle = open ? 'rgba(224,165,38,.32)' : '#141a21'; x.fill(); x.strokeStyle = col; x.lineWidth = 1.6; x.stroke();
-  x.beginPath(); x.arc(cx, cy, 3.6, 0, 7); x.fillStyle = open ? C.warn : '#d3dae3'; x.fill();
-  x.fillStyle = METAL; x.fillRect(cx - 1.5, cy - 12, 3, 9);
-  const px = cx, py = cy - 12, L = 19, la = -Math.PI / 2 + ang;
-  const ex = px + Math.cos(la) * L, ey = py + Math.sin(la) * L * (open ? 1 : .55);
-  x.lineCap = 'round'; x.strokeStyle = C.risk; x.lineWidth = 3.2; x.beginPath(); x.moveTo(px, py); x.lineTo(ex, ey); x.stroke();
-  x.lineWidth = 5; x.beginPath(); x.moveTo(px + (ex - px) * .65, py + (ey - py) * .65); x.lineTo(ex, ey); x.stroke(); x.lineCap = 'butt';
-  x.beginPath(); x.arc(px, py, 2.6, 0, 7); x.fillStyle = '#d3dae3'; x.fill();
+// Three-way valve, inlet on the left: ang 0 = open to the right (compressor), π/2 = open upwards (bypass).
+function valve3(x, cx, cy, k, ang, live) {
+  const up = ang > BYP_OPEN / 2;
+  x.save(); x.translate(cx, cy); x.scale(k, k);
+  if (live) { x.beginPath(); x.arc(0, 0, 27, 0, 7); x.fillStyle = up ? C.warn : METAL; x.globalAlpha = .1; x.fill(); x.globalAlpha = 1; }
+  for (const [turn, open] of [[Math.PI, true], [0, !up], [-Math.PI / 2, up]]) {   // inlet, compressor, bypass
+    x.save(); x.rotate(turn);
+    x.fillStyle = '#0a0e12'; x.fillRect(12, -10, 5, 20); x.fillStyle = '#8390a0'; x.fillRect(12.8, -9.2, 3.4, 18.4);
+    x.beginPath(); x.moveTo(1, 0); x.lineTo(13, -8.5); x.lineTo(13, 8.5); x.closePath();
+    x.fillStyle = '#10151b'; x.fill(); if (open) { x.fillStyle = C.raw; x.globalAlpha = .55; x.fill(); x.globalAlpha = 1; }
+    x.strokeStyle = open ? C.raw : '#6b7685'; x.lineWidth = 1.5; x.lineJoin = 'round'; x.stroke(); x.restore();
+  }
+  // lever from the stem to the open outlet
+  x.rotate(-ang); x.lineCap = 'round';
+  for (const [col, d] of [['rgba(0,0,0,.5)', 1.6], [C.risk, 0]]) { x.strokeStyle = col; x.lineWidth = 3.4; x.beginPath(); x.moveTo(0, d); x.lineTo(27, d); x.stroke(); x.lineWidth = 6; x.beginPath(); x.moveTo(15, d); x.lineTo(27, d); x.stroke(); }
+  x.lineCap = 'butt'; x.beginPath(); x.arc(0, 0, 5.4, 0, 7); x.fillStyle = '#c3ccd7'; x.fill(); x.strokeStyle = '#0a0e12'; x.lineWidth = 1.2; x.stroke();
+  x.beginPath(); x.arc(0, 0, 1.9, 0, 7); x.fillStyle = '#3d4654'; x.fill();
+  x.restore();
 }
 // Oil-and-gas style handwheel: knurled cast rim, five spokes, hex hub and a spinner knob.
 function handwheel(x, id, cx, cy, r, ang, color, live) {
@@ -1040,8 +1056,7 @@ function particles(x, G, dt) {
     }
     const [px, py, horiz] = pat(pth, p.t);
     x.fillStyle = col;
-    const k = p.to === 'b' ? .6 : 1;
-    if (horiz) x.fillRect(px - 3.5 * k, py - 1 + p.j * 2 * k, 7 * k, 2); else x.fillRect(px - 1 + p.j * 2 * k, py - 3.5 * k, 2, 7 * k);
+    if (horiz) x.fillRect(px - 3.5, py - 1 + p.j * 2, 7, 2); else x.fillRect(px - 1 + p.j * 2, py - 3.5, 2, 7);
   }
 }
 function drawFlow(dt, A) {
@@ -1050,23 +1065,33 @@ function drawFlow(dt, A) {
   x.clearRect(0, 0, w, h);
   x.drawImage(wallTex(w, h), 0, 0, w, h);
 
-  // wall lights: green while compressing, alarm beacon while bypassed
+  // wall lights: green while compressing, red alarm light while bypassed
   // the lamp shifts from green (level 1) to red (highest level), following HV-100 even while it is turned
   const nL = S.cfg ? S.cfg.levels.length : 5, turned = S.cfg ? clamp(flow.rot.lvl / STEP, 0, nL - 1) / (nL - 1) : .25;
   lamp(x, G.lamp[0], G.lamp[1], !paused, lampRgb(turned));
-  beacon(x, G.bea[0], G.bea[1], paused, flow.t);
+  alarmLight(x, ...G.alarm, paused, flow.t);
 
   const rate = A && A.rb > 0 ? A.rs / A.rb : 0;
   gauges(dt, A, paused);
   const comp = 1 - flow.byp;
-  // Pipes follow the valves: with XV-102 open everything goes TK-101 → bypass → TK-201
-  // and the compressor lines are dead; closed, the bypass is dead. Lines without
-  // flow are drawn first so the shared stretches show the live flow on top.
-  const lines = [[G.bP, paused, C.raw, true, flow.ph.b, 1], [G.inP, !paused, C.raw, false, flow.ph.in, comp], [G.sP, !paused, C.sent, false, flow.ph.s, comp], [G.vP, !paused, C.saved, false, flow.ph.v, comp]];
-  for (const live of [false, true]) for (const [P, on, col, thin, ph, br] of lines) if (on === live) pipe(x, P, on || (br > .03 && P !== G.bP), col, 1, thin, ph, br);
-  // A valve change stops whatever was travelling on the lines that just closed.
-  if (flow.wasPaused !== paused) { flow.P = flow.P.filter(p => (p.to === 'b') === paused); flow.wasPaused = paused; }
-  x.fillStyle = PIPE; for (const [tx, ty] of [[G.bx, G.ym], [G.jx, G.yc]]) { x.beginPath(); x.arc(tx, ty, 5.5, 0, 7); x.fill(); }
+  // Pipes follow the valves. XV-102 sends the whole feed one way: into the compressor, or through the
+  // bypass, which has its own inlet on TK-201. The other way is shut, so nothing enters the compressor
+  // while bypassed, and what is still in it runs out as the needles sink.
+  const turn = clamp(flow.rot.byp / BYP_OPEN, 0, 1), tee = [G.bx, G.ym], d = G.bx - G.T1.x - G.T1.w;
+  const lines = [[[G.inP[0], tee], C.raw, flow.ph.f, 1], [[tee, G.inP[1]], C.raw, flow.ph.f - d, 1 - turn], [[tee, ...G.bP.slice(2)], C.raw, flow.ph.f - d, turn],
+    [G.sP, C.sent, flow.ph.s, comp], [G.vP, C.saved, flow.ph.v, comp]];
+  for (const [P, col, ph, br] of lines) pipe(x, P, br > .03, col, 1, ph, br);
+  label(x, [['BYPASS', paused ? C.warn : C.mid]], (G.bx + G.T2.x) / 2, G.yb - 10);
+  // When the valve turns, what is before it takes the new way, what has passed the compressor flows on.
+  if (flow.wasPaused !== paused) {
+    const li = plen(G.inP), lb = plen(G.bP);
+    flow.P = flow.P.filter(p => {
+      const b = p.to === 'b'; if (b === paused || p.seg > 0) return true;
+      const at = p.t * (b ? lb : li); if (at >= d) return false;
+      if (p.t > 0) p.t = at / (b ? li : lb); p.to = paused ? 'b' : Math.random() < rate ? 'v' : 's'; return true;
+    });
+    flow.wasPaused = paused;
+  }
   ambient(dt, A, paused);
 
   // compression unit
@@ -1089,17 +1114,16 @@ function drawFlow(dt, A) {
   if (paused) { x.fillStyle = `rgba(11,13,16,${.62 * flow.byp})`; x.fillRect(U.x + 2, U.y + 21, U.w - 4, U.h - 23);
     x.textAlign = 'center'; x.font = `600 10.5px ${MONO}`; x.fillStyle = C.warn; x.fillText('BYPASS ACTIVE', U.x + U.w / 2, U.y + U.h / 2 + 10); }
 
-  // HV-100 level handwheel on the compressor, XV-102 on/off bypass valve
+  // HV-100 level handwheel on the compressor, XV-102 three-way valve at the bypass
   const lvl = S.cfg ? S.cfg.level : 2, Lc = S.cfg ? zoneColor(lvl) : C.saved;
   const ease = (id, target) => { if (!flow.drag || flow.drag.id !== id) flow.rot[id] += (target - flow.rot[id]) * Math.min(1, dt * 9); };
   ease('lvl', (lvl - 1) * STEP); ease('byp', paused ? BYP_OPEN : 0);
-  const W1 = {id: 'lvl', x: G.wh[0], y: G.wh[1], r: G.wr}, V2 = {id: 'byp', x: G.v2[0], y: G.yb - 6, r: 14};
+  const W1 = {id: 'lvl', x: G.wh[0], y: G.wh[1], r: G.wr}, vk = clamp(G.wr / 20, .85, 1.25), V2 = {id: 'byp', x: G.bx, y: G.ym, r: 18 * vk};
   flow.wheels = [W1, V2];
   x.strokeStyle = METAL; x.lineWidth = 3.4; x.beginPath(); x.moveTo(W1.x, W1.y); x.lineTo(W1.x, U.y - 8); x.stroke();
   x.fillStyle = '#3d4654'; x.fillRect(W1.x - 7, U.y - 13, 14, 5); x.fillStyle = '#6b7685'; x.fillRect(W1.x - 12, U.y - 8, 24, 8);
   const live = id => flow.hover === id || (flow.drag && flow.drag.id === id);
   handwheel(x, 'lvl', W1.x, W1.y, W1.r, flow.rot.lvl, Lc, live('lvl'));
-  ballValve(x, G.v2[0], G.yb, flow.rot.byp, live('byp'));
   if (S.cfg) {
     const shownLvl = flow.drag && flow.drag.id === 'lvl' ? clamp(Math.round(flow.rot.lvl / STEP) + 1, 1, 5) : lvl;
     const L = levelInfo(shownLvl), lx = W1.x + W1.r + 18;
@@ -1107,21 +1131,22 @@ function drawFlow(dt, A) {
     x.fillStyle = C.dim; x.fillText('HV-100', lx, W1.y - 2);
     x.fillStyle = zoneColor(L.n); x.fillText(`L${L.n} ${L.name.toUpperCase()}`, lx, W1.y + 10);
     if (live('lvl')) { x.fillStyle = C.mid; x.fillText(`${fmt(L.budget)} tok / output`, lx, W1.y + 22); }
-    label(x, [['XV-102 ', C.dim], [paused ? 'OPEN · BYPASS' : 'CLOSED', paused ? C.warn : C.mid]], G.v2[0], G.yb + 22);
+    x.fillStyle = C.dim; x.fillText('XV-102', V2.x + 20 * vk, V2.y - 26 * vk); x.fillStyle = paused ? C.warn : C.mid; x.fillText(paused ? 'BYPASS' : 'TO U-100', V2.x + 20 * vk, V2.y - 26 * vk + 12);
   }
 
   // particles
   particles(x, G, dt);
+  valve3(x, V2.x, V2.y, vk, flow.rot.byp, live('byp'));   // over them: the flow runs inside its body
   flow.hopper = Math.max(0, flow.hopper - dt * .12);
 
   // instruments
-  // ≈ marks what the benchmark expects at a new level, until outputs made at that level replace it
-  const g = flow.g, eq = flow.est ? '≈' : '', end = cmp(flow.max).replace('.0', ''), perMin = v => eq + (v < 9999.5 ? fmt(Math.round(v)) : cmp(v));
+  // ≈ marks an expected value: at a new level, or after a bypass, until compressed outputs replace it
+  const g = flow.g, eq = e => e ? '≈' : '', end = cmp(flow.max).replace('.0', ''), perMin = v => eq(flow.estF) + (v < 9999.5 ? fmt(Math.round(v)) : cmp(v));
   gauge(x, G.fx, G.yc + 5, 1, G.dr, G.st, g.s[0], {max: flow.max, end, tag: 'FT-201', color: C.sent, text: perMin(g.s[0]), unit: 'tok/min'});
   gauge(x, G.fx - G.fs, G.yv - 5, -1, G.dr, G.st, g.v[0], {max: flow.max, end, tag: 'FT-301', color: C.saved, text: perMin(g.v[0]), unit: 'tok/min'});
-  gauge(x, G.dial[0], G.dial[1], 1, G.dr, G.st, g.c[0], {max: 1, end: '100', tag: 'PI-100', color: C.saved, text: eq + pct(g.c[0]), unit: 'saving', side: -1});
+  gauge(x, G.dial[0], G.dial[1], 1, G.dr, G.st, g.c[0], {max: 1, end: '100', tag: 'PI-100', color: C.saved, text: eq(flow.est) + pct(g.c[0]), unit: 'saving', side: -1});
   // Legend for the numbered compressor stages: the space between the left tank, the gauge and the floor.
-  { const lx = G.T1.x + G.T1.w + 14, right = G.dial[0] - G.dr - 62, top = G.ym + 18, two = right - lx > 164, colW = two ? (right - lx) / 2 : right - lx, rows = two ? 4 : 8;
+  { const lx = G.T1.x + G.T1.w + 14, right = G.dial[0] - G.dr - 62, top = G.ym + 10 + 11 * vk, two = right - lx > 164, colW = two ? (right - lx) / 2 : right - lx, rows = two ? 4 : 8;
     const lh = clamp((G.fy - top - (two ? 6 : 16)) / (rows + .6), 9, 13);
     if (colW > 70 && lh >= 9) {
       x.textAlign = 'left'; x.font = `600 8px ${MONO}`; x.fillStyle = C.dim; x.fillText('U-100 STAGES', lx, top);
@@ -1148,7 +1173,7 @@ function drawFlow(dt, A) {
   x.globalAlpha = 1;
 }
 
-// HV-100: drag to turn, or scroll over it. XV-102: click to open/close the bypass.
+// HV-100: drag to turn, or scroll over it. XV-102: click to turn it to the bypass or back.
 (() => {
   const cv = $('#flow');
   const at = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
