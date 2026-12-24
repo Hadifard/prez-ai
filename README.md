@@ -29,7 +29,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/img/dashboard.png?v=0.2.3" alt="PREZ dashboard: savings rooms, process view, event log with agent, model and effort" width="900">
+  <img src="docs/img/dashboard.png?v=0.2.4" alt="PREZ dashboard: savings rooms, process view, event log with agent, model and effort" width="900">
 </p>
 
 ---
@@ -184,7 +184,7 @@ curl -fsSL https://raw.githubusercontent.com/Hadifard/prez-ai/main/install.sh | 
 Restart Claude Code. That's it: there is nothing else to configure.
 
 ```sh
-prez --version     # prez 0.2.3
+prez --version     # prez 0.2.4
 prez gain          # tokens saved so far
 ```
 
@@ -283,10 +283,11 @@ tool output ─► per-command filter ─► ANSI / progress ─► blank lines 
 
 - raw output flows from **TK-101** through the **U-100** compressor into **TK-201 LLM** and **TK-301 SAVED**;
 - turn the **HV-100** handwheel to change the level; the wall lamp shifts from green to red as you go higher;
-- click the **XV-102** bypass valve to pause: everything flows around the compressor and the alarm beacon turns;
+- click the **XV-102** three-way valve to pause: the whole feed takes the bypass, with its own inlet on TK-201,
+  nothing enters the compressor, and the red alarm light on the wall flashes;
 - needle gauges show the saving under the compressor (**PI-100**) and the flow to the LLM (**FT-201**) and to SAVED
-  (**FT-301**), in tokens per minute over the last five minutes; they follow both valves, and `≈` marks a value
-  expected at a new level until real outputs arrive;
+  (**FT-301**), in tokens per minute over the last five minutes; they follow both valves (all three sink to zero on
+  bypass), and `≈` marks a value expected at a new level or after a bypass until real outputs arrive;
 - live counters for this session and all time (saved / processed), the current saving rate, Claude usage,
   savings over time, and the share per command and per stage.
 

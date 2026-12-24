@@ -2,6 +2,14 @@
 
 PREZ by Hadi Sarhangi Fard · https://github.com/Hadifard/prez-ai
 
+## 0.2.4 (2026-12-24)
+
+- PROCESS view: the bypass is a pipe of its own, labelled BYPASS, parallel to the blue one and with its own inlet
+  on TK-201. While bypassed, the blue pipe is empty and all three gauges sink to zero.
+- XV-102 is now a three-way valve where the bypass leaves the feed pipe, so nothing enters the compressor while
+  bypassed. Its lever points at the open way.
+- A round red industrial alarm light with a wire guard, on the wall above the valve, replaces the amber beacon.
+
 ## 0.2.3 (2026-12-24)
 
 - The version number is shown beside the PREZ name at the top left of the window.
