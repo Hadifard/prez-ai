@@ -29,7 +29,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/img/dashboard.png?v=0.2.4" alt="PREZ dashboard: savings rooms, process view, event log with agent, model and effort" width="900">
+  <img src="docs/img/dashboard.png?v=0.2.5" alt="PREZ dashboard: savings rooms, process view, event log with agent, model and effort" width="900">
 </p>
 
 ---
@@ -184,7 +184,7 @@ curl -fsSL https://raw.githubusercontent.com/Hadifard/prez-ai/main/install.sh | 
 Restart Claude Code. That's it: there is nothing else to configure.
 
 ```sh
-prez --version     # prez 0.2.4
+prez --version     # prez 0.2.5
 prez gain          # tokens saved so far
 ```
 
@@ -286,8 +286,9 @@ tool output ─► per-command filter ─► ANSI / progress ─► blank lines 
 - click the **XV-102** three-way valve to pause: the whole feed takes the bypass, with its own inlet on TK-201,
   nothing enters the compressor, and the red alarm light on the wall flashes;
 - needle gauges show the saving under the compressor (**PI-100**) and the flow to the LLM (**FT-201**) and to SAVED
-  (**FT-301**), in tokens per minute over the last five minutes; they follow both valves (all three sink to zero on
-  bypass), and `≈` marks a value expected at a new level or after a bypass until real outputs arrive;
+  (**FT-301**), in tokens per minute over the last five minutes, or since the last compressed output if that is longer
+  ago; they follow both valves (all three sink to zero on bypass), and `≈` marks a value expected at a new level or
+  after a bypass until real outputs arrive;
 - live counters for this session and all time (saved / processed), the current saving rate, Claude usage,
   savings over time, and the share per command and per stage.
 
@@ -332,6 +333,7 @@ git clone https://github.com/Hadifard/prez-ai && cd prez-ai
 cargo build --release -p prez-cli          # the prez command (all platforms)
 cargo build --release -p prez-app          # the dashboard (Windows)
 cargo test -p prez-core -p prez-cli
+python crates/prez-app/ui/check_animation.py   # dashboard animation (needs Chrome and: pip install playwright)
 ```
 
 Reproduce the benchmark: `python bench/run.py --prez target/release/prez` then `python bench/charts.py`

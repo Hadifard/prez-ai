@@ -2,6 +2,14 @@
 
 PREZ by Hadi Sarhangi Fard · https://github.com/Hadifard/prez-ai
 
+## 0.2.5 (2026-12-24)
+
+- PROCESS view: the fluid keeps moving when no new output comes in. Since 0.2.3 the pipes stood still after five
+  minutes without output. The flow is now measured back to the last compressed output, so it eases down instead.
+- An error in one frame can no longer stop the animation.
+- A new check, `crates/prez-app/ui/check_animation.py`, compares the pixels in every pipe with and without output, on
+  bypass and in the mini window. It runs on every push, and a release is only published if it passes.
+
 ## 0.2.4 (2026-12-24)
 
 - PROCESS view: the bypass is a pipe of its own, labelled BYPASS, parallel to the blue one and with its own inlet
