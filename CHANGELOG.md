@@ -2,6 +2,20 @@
 
 PREZ by Hadi Sarhangi Fard · https://github.com/Hadifard/prez-ai
 
+## 0.2.3 (2026-12-24)
+
+- The version number is shown beside the PREZ name at the top left of the window.
+- PROCESS view: three needle gauges. One under the compressor shows the saving; one on the blue pipe and one on the
+  green pipe show the flow to the LLM and to SAVED, in tokens per minute over the last five minutes.
+- The gauges and pipes follow the valves: with the bypass open the compressor gauge sinks slowly to zero, and it jumps
+  back when the bypass closes. After a turn of the handwheel the gauges show the saving expected at that level
+  (marked with ≈) until real outputs arrive.
+- The wall and floor behind the PROCESS view no longer vanish when the graphics driver restarts, as after sleep.
+- Mini window: it could stop moving until PREZ was restarted, after one quick drag. PREZ now moves it itself.
+- Windows: only one PREZ icon stays beside the clock. Each time PREZ was closed by force (an update, Task Manager,
+  a crash), Windows kept its dead icon until the pointer passed over it, so they piled up. Setup and uninstall now
+  remove the icon of the copy they close, and PREZ removes one left by an interrupted run when it starts.
+
 ## 0.2.2 (2026-12-24)
 
 - **Mini window.** While the dashboard is minimized or closed, a small frameless, see-through window (a fifth of
