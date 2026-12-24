@@ -20,6 +20,8 @@ mod feed;
 mod icon;
 mod install;
 mod mini;
+#[cfg(windows)]
+mod tray;
 mod watch;
 
 use prez_core::settings::{self, Config};
@@ -125,13 +127,19 @@ fn main() {
     let quit_item = MenuItem::new("Quit PREZ", true, None);
     let menu = Menu::new();
     let _ = menu.append_items(&[&open_item, &PredefinedMenuItem::separator(), &pause_item, &PredefinedMenuItem::separator(), &quit_item]);
-    let tray = TrayIconBuilder::new()
+    #[cfg(windows)]
+    tray::clean_last();
+    let mut tray = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
         .with_menu_on_left_click(false)
         .with_tooltip("PREZ")
         .with_icon(tray_icon::Icon::from_rgba(icon::rgba(32), 32, 32).expect("icon"))
         .build()
         .ok();
+    #[cfg(windows)]
+    if let Some(t) = &tray {
+        tray::remember(t.window_handle());
+    }
     let p = std::sync::Mutex::new(event_loop.create_proxy());
     MenuEvent::set_event_handler(Some(Arc::new(move |e: MenuEvent| {
         if let Ok(p) = p.lock() {
@@ -222,6 +230,7 @@ fn main() {
                     if let Some(m) = &mini {
                         m.hide();
                     }
+                    tray = None; // takes the icon away
                     *control_flow = ControlFlow::Exit;
                 }
             }
@@ -316,10 +325,9 @@ fn main() {
                         show(&window, &webview);
                     }
                     "mini-close" => mw.hide(),
-                    "drag" => mw.drag(),
-                    "size-start" => mw.resize_start(m["d"].as_str().unwrap_or("")),
-                    "size-move" => mw.resize_move(),
-                    "size-end" => mw.resize_end(),
+                    "hold" => mw.hold_start(m["d"].as_str().unwrap_or(""), m["x"].as_f64().unwrap_or(0.0), m["y"].as_f64().unwrap_or(0.0)),
+                    "hold-move" => mw.hold_move(),
+                    "hold-end" => mw.hold_end(),
                     "jserr" => debug_log(&format!("mini page error: {}", m["m"])),
                     _ => {}
                 }
@@ -410,6 +418,7 @@ fn fit_to_screen(window: &Window) {
 fn push_config(webview: &wry::WebView, c: &Config, session_start: Option<u64>) {
     let levels: Vec<Value> = settings::LEVELS.iter().map(|l| json!({"n": l.n, "name": l.name, "budget": l.budget})).collect();
     let mut v = json!({
+        "version": env!("CARGO_PKG_VERSION"),
         "paused": c.paused,
         "level": c.level,
         "levels": levels,

@@ -35,6 +35,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 header{display:flex;align-items:center;gap:14px;border-bottom:1px solid var(--line);padding:0 4px}
 .brand{display:flex;align-items:center;gap:8px;font-weight:600;letter-spacing:.24em;font-size:12px}
 .brand svg{display:block}
+#ver{font:400 11px var(--mono);letter-spacing:0;color:var(--mid)}
 .sep{width:1px;height:18px;background:var(--line2)}
 .state{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:10px;letter-spacing:.08em;color:var(--saved)}
 .state i{width:6px;height:6px;border-radius:50%;background:currentColor;box-shadow:0 0 0 3px rgba(62,207,142,.12)}
@@ -222,7 +223,7 @@ html.mini #mini{display:flex;flex-direction:column;position:fixed;inset:0;isolat
   <header>
     <div class="brand">
       <svg width="20" height="20" viewBox="0 0 100 100"><rect x="3" y="3" width="94" height="94" rx="20" fill="#000" stroke="#2f3742" stroke-width="3"/><g fill="none" stroke-linecap="square"><path d="M15 29.5 V69.5 M85 29.5 V69.5 M15 29.5 L40 44 M85 69.5 L60 55" stroke="#f2f4f6" stroke-width="5"/><path d="M15 69.5 L85 29.5" stroke="#f2f4f6" stroke-width="10"/></g></svg>
-      PREZ
+      PREZ<span id="ver"></span>
     </div>
     <div class="sep"></div>
     <div class="state" id="state"><i></i><span>RUNNING</span></div>
@@ -450,7 +451,9 @@ const S = {
 window.prez = {
   ingest(b) { try { ingest(b); } catch (e) { send({t: 'jserr', m: 'ingest: ' + e.stack}); } },
   config(c) {
+    if (S.cfg && S.cfg.level !== c.level) flow.lvls.push([Date.now(), S.cfg.level]);
     S.cfg = c; if (c.session_start) S.sessionStart = c.session_start;
+    if (c.version) $('#ver').textContent = 'v' + c.version;
     renderControls(); S.dirty = true;
   },
   hook(on) {
@@ -624,22 +627,24 @@ function aggregate() {
   const A = {from, N, step, covC: 0, covP: 0, all: 0, allB: 0, sesB: 0, allN: 0, first: null, ses: 0, sesN: 0, rb: 0, ra: 0, rN: 0,
     nowB: 0, nowA: 0, nowN: 0, cmds: new Map(), stages: new Map(),
     bS: new Float64Array(N), bV: new Float64Array(N), u: {a: 0, o: 0, r: 0, w: 0}, fresh: 0, turns: 0,
-    bu: {a: new Float64Array(N), o: new Float64Array(N), r: new Float64Array(N), w: new Float64Array(N)}, flow5: {s: 0, v: 0}};
+    bu: {a: new Float64Array(N), o: new Float64Array(N), r: new Float64Array(N), w: new Float64Array(N)}, flow5: {s: 0, v: 0}, byLvl: new Map(), byLvl5: new Map(), byp5: 0};
+  const add = (m, l, a, b) => { const o = m.get(l) || {a: 0, b: 0}; o.a += a; o.b += b; m.set(l, o); };
   for (const e of S.sqz) {
     const saved = Math.max(0, e.before - e.after);
     A.all += saved; A.allB += e.before; if (e.kind === 'c') { A.allN++; A.first = A.first === null ? e.t : Math.min(A.first, e.t); }
     if (e.t >= S.sessionStart) { A.ses += saved; A.sesB += e.before; if (e.kind === 'c') A.sesN++; }
     if (now - e.t < 900e3 && e.kind === 'c') { A.nowB += e.before; A.nowA += e.after; A.nowN++; }
-    if (now - e.t < 300e3) { A.flow5.s += e.after; A.flow5.v += saved; }
+    const lv = e.kind === 'c' ? levelAt(e.t) : 0;  // 0: passed through, the same at every level
+    if (now - e.t < 300e3) { A.flow5.s += e.after; A.flow5.v += saved; if (lv) add(A.byLvl5, lv, e.after, e.before); else A.byp5 += e.before; }
     if (now - e.t < 900e3 && e.kind === 'c') A.covC += e.before;
     if (e.t < from) continue;
-    A.rb += e.before; A.ra += e.after; A.rN++;
+    A.rb += e.before; A.ra += e.after; A.rN++; add(A.byLvl, lv, e.after, e.before);
     if (saved) A.cmds.set(e.cmd, (A.cmds.get(e.cmd) || 0) + saved);
     let st = 0; for (const [k, v] of Object.entries(e.stages)) { A.stages.set(k, (A.stages.get(k) || 0) + v); st += v; }
     if (saved > st) A.stages.set('unknown', (A.stages.get('unknown') || 0) + saved - st);
     const i = Math.min(N - 1, (e.t - from) / step | 0); A.bS[i] += e.after; A.bV[i] += saved;
   }
-  for (const p of S.pass) if (now - p.t < 300e3) A.flow5.s += p.before;
+  for (const p of S.pass) if (now - p.t < 300e3) { A.flow5.s += p.before; add(A.byLvl5, 0, p.before, p.before); }
   for (const u of S.usage.values()) {
     if (u.t < from) continue;
     A.turns++; const i = Math.min(N - 1, (u.t - from) / step | 0);
@@ -741,6 +746,10 @@ const METAL = '#a7b2c0', PIPE = '#475364', INNER = '#0c1015';
 const flow = {
   P: [], t: 0, hopper: 0, act: {}, tag: [], llmPulse: 0, dash: 0, amb: 0, ambAcc: 0,
   wheels: [], drag: null, press: null, hover: null, rot: {lvl: STEP, byp: 0},
+  lvls: [],                                    // [time, level until then], for each turn of HV-100
+  byp: 0, max: 0, est: false,                  // bypass 0 … 1, full scale of the flow gauges, expected values
+  g: {c: [0, 0], s: [0, 0], v: [0, 0]},        // needles: [value, speed]
+  ph: {in: 0, s: 0, v: 0, b: 0},               // how far the dashes have moved in each pipe
   event(e) {
     const bypass = e.kind === 'b';
     const ratio = e.before ? Math.max(0, e.before - e.after) / e.before : 0;
@@ -757,6 +766,69 @@ const flow = {
   llm() { this.llmPulse = 1; },
   spawn(to, delay = 0) { this.P.push({to, seg: 0, t: -delay, sp: .45 + Math.random() * .3, j: (Math.random() - .5)}); },
 };
+// Share saved at each level in the public benchmark (docs/benchmark.md), L1 to L5.
+const BENCH = [.509, .832, .870, .903, .933];
+function levelAt(t) { for (const [until, l] of flow.lvls) if (t < until) return l; return S.cfg ? S.cfg.level : 2; }
+// Tokens that pass at level position L (it can lie between two levels while HV-100 is turned): measured at
+// the level in use then, scaled by the benchmark for output from before the last turn.
+function passing(m, L) {
+  const i = clamp(Math.floor(L), 1, BENCH.length - 1), b = lerp(BENCH[i - 1], BENCH[i], clamp(L - i, 0, 1));
+  let a = 0, tot = 0, est = false;
+  for (const [l, o] of m) { const k = l && Math.abs(L - l) > .02 ? (1 - b) / (1 - BENCH[l - 1]) : 1; if (k !== 1) est = true; a += Math.min(o.b, o.a * k); tot += o.b; }
+  return {a, b: tot, est};
+}
+// The needles, moved towards what the valves let through. Blue + green is always the incoming flow.
+// XV-102 opened: they sink slowly, as pressure bleeds off; closed again: they jump back. HV-100: they follow it.
+function gauges(dt, A, paused) {
+  const L = S.cfg ? clamp(flow.rot.lvl / STEP, 0, S.cfg.levels.length - 1) + 1 : 2;
+  const R = passing(A ? A.byLvl : new Map(), L), F = passing(A ? A.byLvl5 : new Map(), L), rate = R.b ? 1 - R.a / R.b : 0;
+  const byp5 = A ? A.byp5 : 0, total = (F.b + byp5) / 5, now = F.b ? 1 - F.a / F.b : rate;
+  const to = paused ? {c: 0, s: total, v: 0} : {c: rate, s: total * (1 - now), v: total * now};
+  flow.est = !paused && (R.est || F.est);
+  flow.byp += paused ? (1 - flow.byp) * Math.min(1, dt / 1.5) : -flow.byp * Math.min(1, dt / .12);
+  for (const k of ['c', 's', 'v']) {
+    const n = flow.g[k], unit = k === 'c' ? 1 : Math.max(flow.max, 1);
+    if (paused) { const d = to[k] - n[0]; n[0] += Math.sign(d) * Math.min(Math.abs(d), (Math.abs(d) / 1.5 + unit * .02) * dt); n[1] = 0; }
+    else for (let i = 0; i < 4; i++) { n[1] += ((to[k] - n[0]) * 150 - n[1] * 15) * dt / 4; n[0] += n[1] * dt / 4; }
+    if (Math.abs(to[k] - n[0]) < unit * 3e-4 && Math.abs(n[1]) < unit * .01) { n[0] = to[k]; n[1] = 0; }
+    if (n[0] < 0) { n[0] = 0; n[1] = Math.max(0, n[1]); }
+  }
+  // both flow gauges share one scale that fits the whole incoming flow: 1k, 2k, 5k, 10k …
+  if (total > flow.max || total < flow.max * .16 || !flow.max) { let m = 1000; const st = [2, 2.5, 2]; for (let i = 0; m < total * 1.08; i++) m *= st[i % 3]; flow.max = m; }
+  const run = v => v > .5 ? .7 + 2.3 * Math.sqrt(clamp(v / flow.max, 0, 1)) : 0;
+  flow.ph.s += dt * 22 * run(flow.g.s[0]); flow.ph.v += dt * 22 * run(flow.g.v[0]); flow.ph.in += dt * 22 * run(total) * (1 - flow.byp); flow.ph.b += dt * 22 * run(total);
+}
+// Pointer gauge on a tapped pipe. (tx, ty) is the tap, dir 1 = gauge below it, -1 = above.
+function gauge(x, tx, ty, dir, R, stem, v, o) {
+  const cx = tx, cy = ty + dir * (stem + R), a0 = Math.PI * .75, a1 = Math.PI * 2.25, at = k => a0 + (a1 - a0) * k, k = clamp(v / o.max, 0, 1.03);
+  // tap: collar on the pipe, stem, hex nut
+  const box = (w, y0, y1, c) => { x.fillStyle = c; x.fillRect(tx - w / 2, Math.min(ty + dir * y0, ty + dir * y1), w, Math.abs(y1 - y0)); };
+  box(16, -2, 2, '#8390a0'); box(16, 1, 2, '#4b5664'); box(6, 2, stem + 2, '#6b7685'); x.fillStyle = 'rgba(255,255,255,.25)'; x.fillRect(tx - 2, Math.min(ty + dir * 2, ty + dir * stem), 1.2, stem - 2);
+  box(12, stem - 5, stem, '#a7b2c0'); x.fillStyle = '#5d6876'; x.fillRect(tx - 2.2, Math.min(ty + dir * (stem - 5), ty + dir * stem), 1, 5); x.fillRect(tx + 1.8, Math.min(ty + dir * (stem - 5), ty + dir * stem), 1, 5);
+  // case and face
+  x.beginPath(); x.arc(cx + 1.5, cy + 3, R + 1, 0, 7); x.fillStyle = 'rgba(0,0,0,.45)'; x.fill();
+  const m = x.createLinearGradient(cx - R, cy - R, cx + R, cy + R); m.addColorStop(0, '#c3ccd7'); m.addColorStop(.45, '#6f7b8a'); m.addColorStop(1, '#3a4450');
+  x.beginPath(); x.arc(cx, cy, R, 0, 7); x.fillStyle = m; x.fill();
+  const f = x.createRadialGradient(cx, cy - R * .3, 2, cx, cy, R); f.addColorStop(0, '#1b232c'); f.addColorStop(1, '#0a0e12');
+  x.beginPath(); x.arc(cx, cy, R - 3.2, 0, 7); x.fillStyle = f; x.fill(); x.strokeStyle = '#05070a'; x.lineWidth = 1; x.stroke();
+  // scale
+  const ra = R - 6.4; x.lineWidth = 2.6; x.strokeStyle = '#2f3945'; x.beginPath(); x.arc(cx, cy, ra, a0, a1); x.stroke();
+  if (k > .002) { x.strokeStyle = o.color; x.beginPath(); x.arc(cx, cy, ra, a0, at(Math.min(k, 1))); x.stroke(); }
+  for (let i = 0; i <= 20; i++) { const b = at(i / 20), big = i % 5 === 0, r0 = ra - 2.6, r1 = r0 - (big ? R * .15 : R * .07);
+    x.strokeStyle = big ? '#d3dae3' : '#75818f'; x.lineWidth = big ? 1.3 : .8; x.beginPath(); x.moveTo(cx + Math.cos(b) * r0, cy + Math.sin(b) * r0); x.lineTo(cx + Math.cos(b) * r1, cy + Math.sin(b) * r1); x.stroke(); }
+  x.fillStyle = C.mid; x.font = `600 ${Math.max(6.5, R * .2)}px ${MONO}`; x.textAlign = 'center';
+  x.fillText('0', cx - R * .38, cy + R * .68); x.fillText(o.end, cx + R * .33, cy + R * .68);
+  // needle with a tail, hub, glass
+  const a = at(k), dx = Math.cos(a), dy = Math.sin(a), tip = ra - 3, w = Math.max(1.5, R * .055);
+  x.beginPath(); x.moveTo(cx + dx * tip, cy + dy * tip); x.lineTo(cx - dy * w - dx * R * .22, cy + dx * w - dy * R * .22); x.lineTo(cx + dy * w - dx * R * .22, cy - dx * w - dy * R * .22); x.closePath();
+  x.fillStyle = '#ff5a4d'; x.fill(); x.beginPath(); x.arc(cx, cy, Math.max(2.8, R * .1), 0, 7); x.fillStyle = '#c3ccd7'; x.fill(); x.strokeStyle = '#0a0e12'; x.lineWidth = 1; x.stroke();
+  x.beginPath(); x.arc(cx, cy, R - 4.5, Math.PI * 1.12, Math.PI * 1.62); x.strokeStyle = 'rgba(255,255,255,.10)'; x.lineWidth = 2; x.stroke();
+  // tag, reading and unit beside the gauge
+  const side = o.side || 1, px = cx + side * (R + 8), big = clamp(R * .42, 12.5, 17); x.textAlign = side > 0 ? 'left' : 'right';
+  x.font = `600 ${big}px ${MONO}`; x.fillStyle = o.color; x.fillText(o.text, px, cy + big * .36);
+  x.font = `${clamp(R * .27, 8.5, 11)}px ${SANS}`; x.fillStyle = C.mid; x.fillText(o.unit, px, cy + big * .36 + clamp(R * .36, 12, 16));
+  x.font = `600 ${clamp(R * .25, 8, 10.5)}px ${MONO}`; x.fillStyle = C.dim; x.fillText(o.tag, px, cy - big * .36 - clamp(R * .14, 5, 7));
+}
 function geo(w, h) {
   const fy = floorY(h), tw = clamp(w * .045, 50, 66);
   const U = {x: w * .34, y: h * .36, w: w * .27, h: h * .24};
@@ -765,14 +837,14 @@ function geo(w, h) {
   const T1 = {x: 34, y: h * .2, w: tw, h: fy + 3 - h * .2};
   const T2 = {x: tx, y: yc - h * .14, w: tw, h: h * .3};
   const T3 = {x: tx, y: fy + 3 - h * .3, w: tw, h: h * .3};
-  const yv = T3.y + T3.h / 2;
+  const yv = T3.y + T3.h * .72;
   const t1r = T1.x + T1.w, ox = U.x + U.w * .74;
   const bx = t1r + (U.x - t1r) * .25, jx = ox + (T2.x - ox) * .45, vx = bx + (U.x - bx) * .42;
   const wr = clamp(h * .06, 16, 27);
-  const dr = clamp((fy - U.y - U.h - 16) / 2, 12, 30);
-  return {fy, ym, yb, yc, yv, T1, T2, T3, U, bx, jx, ox, wr, dr,
+  const st = clamp(h * .03, 9, 15), dr = clamp(Math.min((yv - yc - 10 - 2 * st - clamp(h * .028, 8, 16)) / 4, (fy - U.y - U.h - st - 3) / 2), 18, 48) * .75;
+  return {fy, ym, yb, yc, yv, T1, T2, T3, U, bx, jx, ox, wr, dr, st, fx: Math.max(jx + 18, Math.min(jx + (T2.x - jx) * .36, T2.x - dr - 68)), fs: 2 * dr,
     wh: [U.x + U.w * .3, U.y - wr - 16], v2: [vx, yb], lamp: [U.x + U.w + 30, U.y + 14], bea: [vx + 46, yb - 17],
-    dial: [U.x + U.w * .3, U.y + U.h + 8 + dr],
+    dial: [U.x + U.w / 2, U.y + U.h],
     inP: [[t1r, ym], [U.x, ym]],
     sP: [[ox, U.y], [ox, yc], [T2.x, yc]],
     vP: [[ox, U.y + U.h], [ox, yv], [T3.x, yv]],
@@ -789,13 +861,14 @@ function pat(P, t) {
   const e = P[P.length - 1]; return [e[0], e[1], true];
 }
 function path(x, P) { x.beginPath(); P.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); }
-function pipe(x, P, active, color, speed, thin) {
+// phase and on (0 … 1) are set where a gauge drives the pipe; otherwise the dashes run with flow.dash.
+function pipe(x, P, active, color, speed, thin, phase, on = 1) {
   const W = thin ? [6, 3.4, 1.4] : [10, 6.5, 2];
   x.lineJoin = 'round'; x.lineCap = 'butt'; path(x, P);
   x.strokeStyle = PIPE; x.lineWidth = W[0]; x.stroke();
-  if (active) { x.strokeStyle = color; x.globalAlpha = .35; x.stroke(); x.globalAlpha = 1; }
+  if (active) { x.strokeStyle = color; x.globalAlpha = .35 * on; x.stroke(); x.globalAlpha = 1; }
   x.strokeStyle = INNER; x.lineWidth = W[1]; x.stroke();
-  if (active) { x.setLineDash([4, 8]); x.lineDashOffset = -flow.dash * speed; x.strokeStyle = color; x.globalAlpha = .9; x.lineWidth = W[2]; x.stroke(); x.setLineDash([]); x.globalAlpha = 1; }
+  if (active) { x.setLineDash([4, 8]); x.lineDashOffset = -(phase ?? flow.dash * speed); x.strokeStyle = color; x.globalAlpha = .9 * on; x.lineWidth = W[2]; x.stroke(); x.setLineDash([]); x.globalAlpha = 1; }
 }
 function rr(x, a, b, w, h, r) { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); }
 function label(x, parts, cx, y) {
@@ -827,7 +900,8 @@ function wallTex(w, h) {
   const dpr = window.devicePixelRatio || 1, key = w + 'x' + h + '@' + dpr;
   if (wall.k === key) return wall.c;
   const c = document.createElement('canvas'); c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
-  const x = c.getContext('2d'); x.scale(dpr, dpr);
+  // Kept in main memory: a picture on the graphics card is wiped when the driver restarts (after sleep, say).
+  const x = c.getContext('2d', {willReadFrequently: true}); x.scale(dpr, dpr);
   const fy = floorY(h);
   x.fillStyle = '#06080b'; x.fillRect(0, 0, w, h);
   let seed = 11; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
@@ -938,22 +1012,6 @@ function handwheel(x, id, cx, cy, r, ang, color, live) {
   x.beginPath(); x.arc(0, -r, 4.2, 0, Math.PI * 2); x.fillStyle = color; x.fill(); x.strokeStyle = '#0b0e12'; x.lineWidth = 1.2; x.stroke();
   x.restore();
 }
-function instrument(x, cx, cy, tag, num, reading, color) {
-  x.beginPath(); x.arc(cx, cy, 12, 0, Math.PI * 2); x.fillStyle = '#0d1116'; x.fill(); x.strokeStyle = '#6a7686'; x.lineWidth = 1.4; x.stroke();
-  x.beginPath(); x.moveTo(cx - 12, cy); x.lineTo(cx + 12, cy); x.lineWidth = 1; x.stroke();
-  x.font = `600 7.5px ${MONO}`; x.fillStyle = C.mid; x.textAlign = 'center'; x.fillText(tag, cx, cy - 3); x.fillText(num, cx, cy + 9);
-  x.textAlign = 'left'; x.font = `600 10.5px ${MONO}`; x.fillStyle = color; x.fillText(reading, cx + 17, cy + 4);
-}
-function dial(x, cx, cy, r, v) {
-  const a0 = Math.PI * .8, a1 = Math.PI * 2.2, a = a0 + (a1 - a0) * clamp(v, 0, 1);
-  x.lineWidth = 1.4; x.strokeStyle = '#4f5a69'; x.beginPath(); x.arc(cx, cy, r, a0, a1); x.stroke();
-  x.strokeStyle = C.saved; x.lineWidth = 3; x.beginPath(); x.arc(cx, cy, r, a0, a); x.stroke();
-  x.lineWidth = 1; x.strokeStyle = '#5d6878';
-  for (let i = 0; i <= 10; i++) { const b = a0 + (a1 - a0) * i / 10, l = i % 5 ? 3 : 6; x.beginPath(); x.moveTo(cx + Math.cos(b) * (r - 4), cy + Math.sin(b) * (r - 4)); x.lineTo(cx + Math.cos(b) * (r - 4 - l), cy + Math.sin(b) * (r - 4 - l)); x.stroke(); }
-  x.strokeStyle = C.text; x.lineWidth = 1.6; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(a) * (r - 8), cy + Math.sin(a) * (r - 8)); x.stroke();
-  x.fillStyle = C.text; x.beginPath(); x.arc(cx, cy, 2.4, 0, Math.PI * 2); x.fill();
-  x.textAlign = 'center'; x.font = `600 10.5px ${MONO}`; x.fillText(pct(v), cx, cy + r * .66);
-}
 // Between records the pipes carry the real flow of the last 5 minutes: as many particles as
 // tokens per minute (log scale), split in exactly the saved / sent proportion. No flow, no particles.
 function ambient(dt, A, paused) {
@@ -999,12 +1057,13 @@ function drawFlow(dt, A) {
   beacon(x, G.bea[0], G.bea[1], paused, flow.t);
 
   const rate = A && A.rb > 0 ? A.rs / A.rb : 0;
-  const busy = S.sqz.length && Date.now() - S.sqz[S.sqz.length - 1].t < 8000, spd = busy ? 2.2 : 1;
+  gauges(dt, A, paused);
+  const comp = 1 - flow.byp;
   // Pipes follow the valves: with XV-102 open everything goes TK-101 → bypass → TK-201
   // and the compressor lines are dead; closed, the bypass is dead. Lines without
   // flow are drawn first so the shared stretches show the live flow on top.
-  const lines = [[G.bP, paused, C.raw, true], [G.inP, !paused, C.raw], [G.sP, !paused, C.sent], [G.vP, !paused, C.saved]];
-  for (const live of [false, true]) for (const [P, on, col, thin] of lines) if (on === live) pipe(x, P, on, col, spd, thin);
+  const lines = [[G.bP, paused, C.raw, true, flow.ph.b, 1], [G.inP, !paused, C.raw, false, flow.ph.in, comp], [G.sP, !paused, C.sent, false, flow.ph.s, comp], [G.vP, !paused, C.saved, false, flow.ph.v, comp]];
+  for (const live of [false, true]) for (const [P, on, col, thin, ph, br] of lines) if (on === live) pipe(x, P, on || (br > .03 && P !== G.bP), col, 1, thin, ph, br);
   // A valve change stops whatever was travelling on the lines that just closed.
   if (flow.wasPaused !== paused) { flow.P = flow.P.filter(p => (p.to === 'b') === paused); flow.wasPaused = paused; }
   x.fillStyle = PIPE; for (const [tx, ty] of [[G.bx, G.ym], [G.jx, G.yc]]) { x.beginPath(); x.arc(tx, ty, 5.5, 0, 7); x.fill(); }
@@ -1023,11 +1082,11 @@ function drawFlow(dt, A) {
     if (a > .05) { x.fillStyle = `rgba(70,227,157,${a * .12})`; x.fillRect(cx + 3, cy0, cw - 6, ch); }
     x.strokeStyle = a > .05 ? `rgba(70,227,157,${.35 + a * .65})` : '#3d4654'; x.lineWidth = 1.3;
     x.strokeRect(cx + 3, cy0, cw - 6, ch);
-    const share = sTot && A ? (A.stages.get(k) || 0) / sTot : 0, bh = (ch - 26) * share;
-    x.fillStyle = paused ? C.dim2 : C.saved; x.fillRect(cx + cw / 2 - 4, cy0 + ch - 18 - bh, 8, bh);
+    const share = sTot && A ? (A.stages.get(k) || 0) / sTot : 0, bh = (ch - 26) * share * comp;
+    x.fillStyle = C.saved; x.fillRect(cx + cw / 2 - 4, cy0 + ch - 18 - bh, 8, bh);
     x.textAlign = 'center'; x.font = `600 8.5px ${MONO}`; x.fillStyle = a > .05 ? C.text : C.mid; x.fillText(String(i + 1), cx + cw / 2, cy0 + ch - 6);
   });
-  if (paused) { x.fillStyle = 'rgba(11,13,16,.62)'; x.fillRect(U.x + 2, U.y + 21, U.w - 4, U.h - 23);
+  if (paused) { x.fillStyle = `rgba(11,13,16,${.62 * flow.byp})`; x.fillRect(U.x + 2, U.y + 21, U.w - 4, U.h - 23);
     x.textAlign = 'center'; x.font = `600 10.5px ${MONO}`; x.fillStyle = C.warn; x.fillText('BYPASS ACTIVE', U.x + U.w / 2, U.y + U.h / 2 + 10); }
 
   // HV-100 level handwheel on the compressor, XV-102 on/off bypass valve
@@ -1056,16 +1115,17 @@ function drawFlow(dt, A) {
   flow.hopper = Math.max(0, flow.hopper - dt * .12);
 
   // instruments
-  const f = A ? A.flow5 : {s: 0, v: 0};
-  instrument(x, G.jx + (G.T2.x - G.jx) * .3, G.yc, 'FT', '201', cmp(f.s / 5) + '/min', C.sent);
-  instrument(x, G.ox + (G.T3.x - G.ox) * .35, G.yv, 'FT', '301', (paused ? '0' : cmp(f.v / 5)) + '/min', C.saved);
-  dial(x, G.dial[0], G.dial[1], G.dr, rate);
+  // ≈ marks what the benchmark expects at a new level, until outputs made at that level replace it
+  const g = flow.g, eq = flow.est ? '≈' : '', end = cmp(flow.max).replace('.0', ''), perMin = v => eq + (v < 9999.5 ? fmt(Math.round(v)) : cmp(v));
+  gauge(x, G.fx, G.yc + 5, 1, G.dr, G.st, g.s[0], {max: flow.max, end, tag: 'FT-201', color: C.sent, text: perMin(g.s[0]), unit: 'tok/min'});
+  gauge(x, G.fx - G.fs, G.yv - 5, -1, G.dr, G.st, g.v[0], {max: flow.max, end, tag: 'FT-301', color: C.saved, text: perMin(g.v[0]), unit: 'tok/min'});
+  gauge(x, G.dial[0], G.dial[1], 1, G.dr, G.st, g.c[0], {max: 1, end: '100', tag: 'PI-100', color: C.saved, text: eq + pct(g.c[0]), unit: 'saving', side: -1});
   // Legend for the numbered compressor stages: the space between the left tank, the gauge and the floor.
-  { const lx = G.T1.x + G.T1.w + 14, right = G.dial[0] - G.dr - 10, top = G.ym + 18, colW = (right - lx) / 2;
-    const lh = clamp((G.fy - top - 6) / 4.6, 9, 13);
+  { const lx = G.T1.x + G.T1.w + 14, right = G.dial[0] - G.dr - 62, top = G.ym + 18, two = right - lx > 164, colW = two ? (right - lx) / 2 : right - lx, rows = two ? 4 : 8;
+    const lh = clamp((G.fy - top - (two ? 6 : 16)) / (rows + .6), 9, 13);
     if (colW > 70 && lh >= 9) {
       x.textAlign = 'left'; x.font = `600 8px ${MONO}`; x.fillStyle = C.dim; x.fillText('U-100 STAGES', lx, top);
-      STAGES.forEach(([k], i) => { const cx = lx + colW * Math.floor(i / 4), y = top + lh * (i % 4 + 1) + 2, on = (flow.act[k] || 0) > .05;
+      STAGES.forEach(([k], i) => { const cx = lx + colW * Math.floor(i / rows), y = top + lh * (i % rows + 1) + 2, on = (flow.act[k] || 0) > .05;
         x.font = `600 8.5px ${MONO}`; x.fillStyle = on ? C.saved : C.mid; x.fillText(String(i + 1), cx, y);
         x.font = `8.5px ${SANS}`; x.fillStyle = on ? C.text : C.dim; x.fillText(STAGE_SHORT[i], cx + 11, y); });
     } }
@@ -1260,10 +1320,11 @@ function drawMini(dt, A) {
     x.textAlign = 'center'; x.font = `600 7.5px ${MONO}`; x.fillStyle = C.warn; x.fillText('BYPASS', U.x + U.w / 2, U.y + U.h / 2 + 8); }
   flow.hopper = Math.max(0, flow.hopper - dt * .12);
 }
-// Double-click: open PREZ. Drag: move the window (Windows does the moving). ×: hide.
-// Drag an edge or a corner: resize, from the first size up to twice that (mini.rs does the sizing).
+// Double-click: open PREZ. Drag: move the window. ×: hide.
+// Drag an edge or a corner: resize, from the first size up to twice that.
+// The page only says what is held and when the pointer moves; mini.rs moves and sizes the window.
 if (MINI) {
-  const m = $('#mini'); let down = null, edge = '';
+  const m = $('#mini'); let down = null, held = false;
   const edgeAt = e => {
     if (e.target.closest('#mx')) return '';
     const near = (v, len, z) => v < z ? -1 : v >= len - z ? 1 : 0, W = innerWidth, H = innerHeight;
@@ -1272,18 +1333,21 @@ if (MINI) {
     return ['n', '', 's'][y + 1] + ['w', '', 'e'][x + 1];
   };
   const CUR = {n: 'ns', s: 'ns', w: 'ew', e: 'ew', nw: 'nwse', se: 'nwse', ne: 'nesw', sw: 'nesw'};
-  const done = () => { down = null; if (edge) { edge = ''; send({t: 'size-end'}); } };
+  const hold = (e, d) => { const [, , x, y] = down; down = null; held = true; m.setPointerCapture(e.pointerId); send({t: 'hold', d, x: x * devicePixelRatio, y: y * devicePixelRatio}); };
+  const done = () => { down = null; if (held) { held = false; send({t: 'hold-end'}); } };
   m.addEventListener('pointerdown', e => {
     if (e.button !== 0 || e.target.closest('#mx')) return;
-    edge = edgeAt(e);
-    if (edge) { m.setPointerCapture(e.pointerId); send({t: 'size-start', d: edge}); } else down = [e.screenX, e.screenY];
+    down = [e.screenX, e.screenY, e.clientX, e.clientY];
+    const edge = edgeAt(e); if (edge) hold(e, edge);
   });
   m.addEventListener('pointermove', e => {
-    if (edge) { if (e.buttons & 1) send({t: 'size-move'}); else done(); return; }
+    if ((held || down) && !(e.buttons & 1)) done();
+    if (held) { send({t: 'hold-move'}); return; }
     const c = CUR[edgeAt(e)]; m.style.cursor = c ? c + '-resize' : '';
-    if (down && (e.buttons & 1) && Math.hypot(e.screenX - down[0], e.screenY - down[1]) > 4) { down = null; send({t: 'drag'}); }
+    if (down && Math.hypot(e.screenX - down[0], e.screenY - down[1]) > 4) { hold(e, ''); send({t: 'hold-move'}); }
   });
   m.addEventListener('pointerup', done);
+  m.addEventListener('pointercancel', done);
   m.addEventListener('lostpointercapture', done);
   m.addEventListener('dblclick', e => { if (!e.target.closest('#mx')) send({t: 'mini-open'}); });
   $('#mx').addEventListener('click', e => { e.stopPropagation(); send({t: 'mini-close'}); });

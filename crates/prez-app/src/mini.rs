@@ -36,13 +36,14 @@ struct Rect {
     h: i32,
 }
 
-/// A resize in progress: what the window and the pointer looked like when it began.
+/// A move or resize in progress: what the window and the pointer looked like when it began.
 #[derive(Clone, Copy)]
-struct Resize {
+struct Hold {
     from: Rect,
     base: (i32, i32),
     cursor: (f64, f64),
     /// Which way the dragged edge points: -1 left/top, 1 right/bottom, 0 not dragged.
+    /// (0, 0): no edge, the whole window moves.
     dir: (i32, i32),
     /// Keep the right / bottom edge in place instead of the left / top one.
     keep: (bool, bool),
@@ -58,7 +59,7 @@ pub struct Mini {
     saved: Cell<Option<(i32, i32)>>,
     /// The user's chosen size, as a multiple of the smallest one.
     scale: Cell<f64>,
-    resize: Cell<Option<Resize>>,
+    hold: Cell<Option<Hold>>,
     dirty: Cell<bool>,
     /// The monitor the main window was last seen on (a minimized window has none).
     monitor: RefCell<Option<MonitorHandle>>,
@@ -97,7 +98,7 @@ impl Mini {
             placed: Cell::new(None),
             saved: Cell::new(saved),
             scale: Cell::new(scale),
-            resize: Cell::new(None),
+            hold: Cell::new(None),
             dirty: Cell::new(false),
             monitor: RefCell::new(None),
         })
@@ -163,7 +164,7 @@ impl Mini {
             self.eval("prez.visible(false)");
             self.visible.set(false);
         }
-        self.resize.set(None);
+        self.hold.set(None);
         self.save();
     }
 
@@ -179,40 +180,44 @@ impl Mini {
         }
     }
 
-    /// Let Windows move the window while the left button is held.
-    pub fn drag(&self) {
-        let _ = self.window.drag_window();
-    }
-
-    /// The user took hold of an edge or a corner: "n", "se", "w"...
-    pub fn resize_start(&self, edge: &str) {
-        let (Ok(p), Ok(c), Some(m)) = (self.window.outer_position(), self.window.cursor_position(), self.window.current_monitor()) else { return };
+    /// The user took hold of an edge or a corner ("n", "se", "w"...) to resize,
+    /// or of anything else ("") to move the window. PREZ does the moving itself:
+    /// tao's `drag_window` never works again once the button is released before
+    /// Windows starts the drag, as in a quick flick.
+    /// (gx, gy) is the point held, in pixels from the window's corner; it stays under the pointer.
+    pub fn hold_start(&self, edge: &str, gx: f64, gy: f64) {
+        let (Ok(p), Some(m)) = (self.window.outer_position(), self.window.current_monitor()) else { return };
         let (s, mp, ms) = (self.window.outer_size(), m.position(), m.size());
         let from = Rect { x: p.x, y: p.y, w: s.width as i32, h: s.height as i32 };
         let pull = |neg: char, pos: char| if edge.contains(neg) { -1 } else { i32::from(edge.contains(pos)) };
         let dir = (pull('w', 'e'), pull('n', 's'));
-        if dir == (0, 0) {
-            return;
-        }
         // An edge that is not dragged grows towards the middle of the screen.
         let far = |d: i32, start: i32, len: i32, m0: i32, ml: u32| d < 0 || (d == 0 && start + len / 2 > m0 + ml as i32 / 2);
         let keep = (far(dir.0, from.x, from.w, mp.x, ms.width), far(dir.1, from.y, from.h, mp.y, ms.height));
-        self.resize.set(Some(Resize { from, base: base_size(&m), cursor: (c.x, c.y), dir, keep }));
+        self.hold.set(Some(Hold { from, base: base_size(&m), cursor: (p.x as f64 + gx, p.y as f64 + gy), dir, keep }));
     }
 
-    /// The pointer moved while an edge is held.
-    pub fn resize_move(&self) {
-        let (Some(r), Ok(c)) = (self.resize.get(), self.window.cursor_position()) else { return };
-        let (rect, scale) = resized(&r, c.x - r.cursor.0, c.y - r.cursor.1);
-        if scale != self.scale.get() {
-            self.scale.set(scale);
-            self.dirty.set(true);
-            place_window(&self.window, rect);
-        }
+    /// The pointer moved while the window or an edge is held.
+    pub fn hold_move(&self) {
+        let (Some(r), Ok(c)) = (self.hold.get(), self.window.cursor_position()) else { return };
+        let (dx, dy) = (c.x - r.cursor.0, c.y - r.cursor.1);
+        let rect = if r.dir == (0, 0) {
+            Rect { x: r.from.x + dx.round() as i32, y: r.from.y + dy.round() as i32, ..r.from }
+        } else {
+            let (rect, scale) = resized(&r, dx, dy);
+            if scale == self.scale.replace(scale) {
+                return;
+            }
+            rect
+        };
+        self.dirty.set(true);
+        self.saved.set(Some((rect.x, rect.y)));
+        self.placed.set(Some(PhysicalPosition::new(rect.x, rect.y)));
+        place_window(&self.window, rect);
     }
 
-    pub fn resize_end(&self) {
-        if self.resize.replace(None).is_some() {
+    pub fn hold_end(&self) {
+        if self.hold.replace(None).is_some() {
             self.save();
         }
     }
@@ -238,7 +243,7 @@ fn scaled((w, h): (i32, i32), k: f64) -> (i32, i32) {
 
 /// Where the window goes when the pointer has moved by (dx, dy), and its scale.
 /// Both sides keep their proportion, so the page fits at every size.
-fn resized(r: &Resize, dx: f64, dy: f64) -> (Rect, f64) {
+fn resized(r: &Hold, dx: f64, dy: f64) -> (Rect, f64) {
     let (bw, bh) = (r.base.0 as f64, r.base.1 as f64);
     let (w, h) = (r.from.w as f64 + dx * r.dir.0 as f64, r.from.h as f64 + dy * r.dir.1 as f64);
     let k = match r.dir {
@@ -306,8 +311,8 @@ mod tests {
 
     const BASE: (i32, i32) = (272, 128);
 
-    fn grab(dir: (i32, i32), keep: (bool, bool)) -> Resize {
-        Resize { from: Rect { x: 1000, y: 100, w: 272, h: 128 }, base: BASE, cursor: (0.0, 0.0), dir, keep }
+    fn grab(dir: (i32, i32), keep: (bool, bool)) -> Hold {
+        Hold { from: Rect { x: 1000, y: 100, w: 272, h: 128 }, base: BASE, cursor: (0.0, 0.0), dir, keep }
     }
 
     #[test]

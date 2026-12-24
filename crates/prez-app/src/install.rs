@@ -97,8 +97,7 @@ pub fn uninstall(interactive: bool) {
             let _ = hidden(Command::new(&cli).args(args)).status();
         }
     }
-    let me = format!("PID ne {}", std::process::id());
-    let _ = hidden(Command::new("taskkill").args(["/F", "/IM", "prez-app.exe", "/FI", &me])).status();
+    close_running();
     let dir = bin.display().to_string().replace('\'', "''");
     let script = format!(
         "foreach ($d in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {{ \
@@ -187,8 +186,7 @@ fn install() -> Result<Vec<String>, String> {
     let exe = bin.join("prez-app.exe");
     // An update: close the running dashboard (not this installer), so its
     // files can be replaced and the new version starts below.
-    let me = format!("PID ne {}", std::process::id());
-    let _ = hidden(Command::new("taskkill").args(["/F", "/IM", "prez-app.exe", "/FI", &me])).status();
+    close_running();
     std::thread::sleep(std::time::Duration::from_millis(500));
     copy_replacing(&src, &exe)?;
     log.push(format!("app: {}", exe.display()));
@@ -251,6 +249,18 @@ fn install() -> Result<Vec<String>, String> {
     let started = hidden(Command::new("schtasks").args(["/run", "/tn", "PREZ"])).status().map(|s| s.success()).unwrap_or(false);
     log.push(format!("started: {}", if started { "yes" } else { "no" }));
     Ok(log)
+}
+
+/// Close the running dashboard, but not this installer.
+fn close_running() {
+    let me = format!("PID ne {}", std::process::id());
+    let close = || {
+        let _ = hidden(Command::new("taskkill").args(["/F", "/IM", "prez-app.exe", "/FI", &me])).status();
+    };
+    #[cfg(windows)]
+    crate::tray::close_running(close);
+    #[cfg(not(windows))]
+    close();
 }
 
 fn write_replacing(dst: &Path, bytes: &[u8]) -> Result<(), String> {
