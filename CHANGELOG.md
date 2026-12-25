@@ -2,6 +2,12 @@
 
 PREZ by Hadi Sarhangi Fard · https://github.com/Hadifard/prez-ai
 
+## 0.2.6 (2026-12-25)
+
+- **Windows without Git for Windows: PREZ did nothing in Claude Code.** There, Claude Code runs hooks in PowerShell,
+  which rejected the quoted path in PREZ's hook, so no output was ever compressed or counted. The hook now works in Git
+  Bash and in PowerShell, also when the Windows user name has spaces. Installing this version replaces the old hook.
+
 ## 0.2.5 (2026-12-24)
 
 - PROCESS view: the fluid keeps moving when no new output comes in. Since 0.2.3 the pipes stood still after five
