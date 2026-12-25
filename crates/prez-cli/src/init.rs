@@ -51,15 +51,15 @@ pub fn run(opts: &InitOptions) -> Result<String, String> {
     }
 
     let exe = install_binary()?;
-    let exe_shell = format!("'{}'", exe.to_string_lossy().replace('\\', "/"));
-    add_hook(&mut settings, "PostToolUse", "Bash|PowerShell|Grep|Read", &format!("{exe_shell} hook post"));
+    let cmd = exe.to_string_lossy().replace('\\', "/");
+    add_hook(&mut settings, "PostToolUse", "Bash|PowerShell|Grep|Read", hook_entry(&cmd, "post"));
     report.push(format!("PostToolUse hook: Bash/PowerShell/Grep output and log/data Reads are compressed ({})", exe.display()));
     if cfg!(windows) {
-        add_hook(&mut settings, "SessionStart", "", &format!("{exe_shell} hook session"));
+        add_hook(&mut settings, "SessionStart", "", hook_entry(&cmd, "session"));
         report.push("SessionStart hook: starts the PREZ app if it is not running".into());
     }
     if opts.rewrite {
-        add_hook(&mut settings, "PreToolUse", "Bash", &format!("{exe_shell} hook pre"));
+        add_hook(&mut settings, "PreToolUse", "Bash", hook_entry(&cmd, "pre"));
         report.push("PreToolUse hook: known build/test commands are run through `prez run` (permission rules see the rewritten command)".into());
     }
     write_settings(&opts.settings, &settings)?;
@@ -109,7 +109,28 @@ pub(crate) fn write_settings(path: &Path, settings: &Value) -> Result<(), String
     fs::write(path, text).map_err(|e| format!("write {}: {e}", path.display()))
 }
 
-fn is_prez_command(cmd: &str) -> bool {
+/// The hook that runs `prez hook <kind>`. It has to work in every shell Claude
+/// Code may use: Git Bash, and PowerShell on a PC without Git for Windows,
+/// where a line that starts with a quoted path is a syntax error. A path with
+/// spaces or other special characters is therefore run without any shell
+/// (`args`, Claude Code 2.1.139 or newer).
+fn hook_entry(exe: &str, kind: &str) -> Value {
+    let plain = exe.chars().all(|c| c.is_ascii_alphanumeric() || "/:._-".contains(c));
+    if plain {
+        json!({ "type": "command", "command": format!("{exe} hook {kind}"), "timeout": 30 })
+    } else if cfg!(windows) {
+        json!({ "type": "command", "command": exe, "args": ["hook", kind], "timeout": 30 })
+    } else {
+        json!({ "type": "command", "command": format!("'{exe}' hook {kind}"), "timeout": 30 })
+    }
+}
+
+fn is_prez_hook(hook: &Value) -> bool {
+    let mut cmd = hook.get("command").and_then(Value::as_str).unwrap_or("").to_string();
+    for a in hook.get("args").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
+        cmd.push(' ');
+        cmd.push_str(a);
+    }
     // Also removes hooks installed under the old name (sqz).
     (cmd.contains("prez") || cmd.contains("sqz")) && (cmd.contains(" hook post") || cmd.contains(" hook pre") || cmd.contains(" hook session"))
 }
@@ -124,7 +145,7 @@ fn remove_prez_hooks(settings: &mut Value) -> usize {
         for group in groups.iter_mut() {
             if let Some(list) = group.get_mut("hooks").and_then(Value::as_array_mut) {
                 let before = list.len();
-                list.retain(|h| !h.get("command").and_then(Value::as_str).is_some_and(is_prez_command));
+                list.retain(|h| !is_prez_hook(h));
                 removed += before - list.len();
             }
         }
@@ -137,7 +158,7 @@ fn remove_prez_hooks(settings: &mut Value) -> usize {
     removed
 }
 
-fn add_hook(settings: &mut Value, event: &str, matcher: &str, command: &str) {
+fn add_hook(settings: &mut Value, event: &str, matcher: &str, hook: Value) {
     let root = settings.as_object_mut().unwrap();
     let hooks = root.entry("hooks").or_insert_with(|| Value::Object(Map::new()));
     if !hooks.is_object() {
@@ -149,7 +170,7 @@ fn add_hook(settings: &mut Value, event: &str, matcher: &str, command: &str) {
     }
     groups.as_array_mut().unwrap().push(json!({
         "matcher": matcher,
-        "hooks": [{ "type": "command", "command": command, "timeout": 30 }]
+        "hooks": [hook]
     }));
 }
 
@@ -170,8 +191,8 @@ mod tests {
             "env": {"A": "1"},
             "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "rtk hook claude"}]}]}
         });
-        add_hook(&mut s, "PostToolUse", "Bash|PowerShell|Grep|Read", "'/x/prez.exe' hook post");
-        add_hook(&mut s, "PreToolUse", "Bash", "'/x/prez.exe' hook pre");
+        add_hook(&mut s, "PostToolUse", "Bash|PowerShell|Grep|Read", hook_entry("/x/prez.exe", "post"));
+        add_hook(&mut s, "PreToolUse", "Bash", hook_entry("/x/prez.exe", "pre"));
         assert!(has_rtk_rewrite(&s));
         assert_eq!(s["hooks"]["PreToolUse"].as_array().unwrap().len(), 2);
 
@@ -184,8 +205,33 @@ mod tests {
     #[test]
     fn remove_drops_empty_hooks_key() {
         let mut s = json!({});
-        add_hook(&mut s, "PostToolUse", "Bash", "'/x/prez' hook post");
+        add_hook(&mut s, "PostToolUse", "Bash", hook_entry("/x/prez", "post"));
         remove_prez_hooks(&mut s);
         assert_eq!(s, json!({}));
+    }
+
+    #[test]
+    fn hooks_never_start_with_a_quote_on_windows() {
+        // PowerShell reads `'C:/x/prez.exe' hook post` as text followed by junk.
+        assert_eq!(hook_entry("C:/Users/Ali/.prez/bin/prez.exe", "post")["command"], "C:/Users/Ali/.prez/bin/prez.exe hook post");
+        for exe in ["C:/Users/Ali Reza/.prez/bin/prez.exe", "C:/Users/علی/.prez/bin/prez.exe", "C:/Users/O'Neil/.prez/bin/prez.exe"] {
+            let h = hook_entry(exe, "post");
+            if cfg!(windows) {
+                assert_eq!((h["command"].as_str(), &h["args"]), (Some(exe), &json!(["hook", "post"])));
+            }
+            assert!(is_prez_hook(&h), "{h}");
+        }
+    }
+
+    #[test]
+    fn init_replaces_hooks_of_every_older_form() {
+        let mut s = json!({"hooks": {"PostToolUse": [{"matcher": "Bash", "hooks": [
+            {"type": "command", "command": "'C:/Users/x/.prez/bin/prez.exe' hook post"},
+            {"type": "command", "command": "C:/Users/x/.prez/bin/prez.exe hook post"},
+            {"type": "command", "command": "C:/Users/a b/.prez/bin/prez.exe", "args": ["hook", "post"]},
+            {"type": "command", "command": "other.exe", "args": ["hook", "post"]}
+        ]}]}});
+        assert_eq!(remove_prez_hooks(&mut s), 3);
+        assert_eq!(s["hooks"]["PostToolUse"][0]["hooks"], json!([{"type": "command", "command": "other.exe", "args": ["hook", "post"]}]));
     }
 }

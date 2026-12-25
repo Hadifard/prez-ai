@@ -253,14 +253,32 @@ pub fn now_ms() -> u64 {
 
 /// Whether the prez PostToolUse hook is in the user's Claude Code settings.
 pub fn hook_installed() -> bool {
-    fs::read_to_string(user_home().join(".claude").join("settings.json"))
-        .map(|s| s.contains("prez.exe' hook post") || s.contains("/prez' hook post"))
-        .unwrap_or(false)
+    fs::read_to_string(user_home().join(".claude").join("settings.json")).is_ok_and(|s| has_hook(&s))
+}
+
+/// Every form `prez init` has written: quoted, plain, and with separate `args`.
+fn has_hook(settings: &str) -> bool {
+    let Ok(v) = serde_json::from_str::<Value>(settings) else { return false };
+    let groups = v.pointer("/hooks/PostToolUse").and_then(Value::as_array).into_iter().flatten();
+    groups.filter_map(|g| g["hooks"].as_array()).flatten().any(|h| {
+        let cmd = h["command"].as_str().unwrap_or("");
+        cmd.contains("prez") && (cmd.ends_with(" hook post") || h["args"] == json!(["hook", "post"]))
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hook_forms() {
+        let with = |h: Value| has_hook(&json!({"hooks": {"PostToolUse": [{"matcher": "Bash", "hooks": [h]}]}}).to_string());
+        assert!(with(json!({"command": "'C:/Users/x/.prez/bin/prez.exe' hook post"})));
+        assert!(with(json!({"command": "C:/Users/x/.prez/bin/prez.exe hook post"})));
+        assert!(with(json!({"command": "C:/Users/a b/.prez/bin/prez.exe", "args": ["hook", "post"]})));
+        assert!(!with(json!({"command": "rtk hook claude"})));
+        assert!(!has_hook("{}") && !has_hook(""));
+    }
 
     #[test]
     fn iso() {
