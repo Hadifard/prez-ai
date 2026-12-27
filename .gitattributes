@@ -3,3 +3,10 @@
 *.rs text eol=lf
 *.png binary
 packaging/macos-postinstall text eol=lf
+
+# The installers in the main folder carry binary data: Git must not change a byte.
+*.exe binary
+*.pkg binary
+*.deb binary
+*.rpm binary
+PREZ-Installer-*.sh binary linguist-vendored

@@ -1,0 +1,43 @@
+# PREZ · https://github.com/Hadifard/prez-ai · by Hadi Sarhangi Fard (https://github.com/Hadifard)
+# After each release (or by hand): download the published Windows setup like a visitor, install it on a clean
+# Windows without Git, and check that the real Claude Code gets shortened output (packaging/check_claude_hook.py).
+name: Check published setup
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+permissions:
+  contents: read
+jobs:
+  windows-without-git:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      # No checkout step: Git is about to go.
+      - name: Download setup, this check and Claude Code
+        shell: pwsh
+        run: |
+          curl.exe -fsSL -o check.py "https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/$env:GITHUB_SHA/packaging/check_claude_hook.py"
+          if ($LASTEXITCODE) { exit 1 }
+          curl.exe -fsSL -o PREZ-Setup-Windows-x64.exe "https://github.com/$env:GITHUB_REPOSITORY/releases/latest/download/PREZ-Setup-Windows-x64.exe"
+          if ($LASTEXITCODE) { exit 1 }
+          npm install -g --no-fund --no-audit '@anthropic-ai/claude-code'
+          claude --version
+      - name: Remove Git for Windows
+        shell: pwsh
+        run: |
+          Get-Process bash, git -ErrorAction SilentlyContinue | Stop-Process -Force
+          Rename-Item 'C:\Program Files\Git' 'Git-removed'
+          "git: $([bool](Get-Command git -ErrorAction SilentlyContinue))"
+      - name: Install PREZ
+        shell: pwsh
+        run: |
+          $p = Start-Process .\PREZ-Setup-Windows-x64.exe -ArgumentList '--install' -PassThru -Wait
+          Get-Content "$env:USERPROFILE\.prez\install.log"
+          & "$env:USERPROFILE\.prez\bin\prez.exe" --version
+          exit $p.ExitCode
+      - name: Run Claude Code
+        shell: pwsh
+        run: python check.py --no-git
