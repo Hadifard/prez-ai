@@ -10,7 +10,8 @@
 
 <p align="center">
   <b>Cuts the tokens your AI coding agent spends reading command output.</b><br>
-  Free, for Windows, macOS and Linux. Works with Claude Code, OpenAI Codex, GitHub Copilot CLI, Google Antigravity and more.
+  Free, for Windows, macOS and Linux. 
+  Works with Claude Code, OpenAI Codex, GitHub Copilot CLI, Google Antigravity and more.
 </p>
 
 ## Install
