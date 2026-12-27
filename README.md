@@ -2,69 +2,136 @@
   PREZ: token-saving output compression for AI coding agents.
   Copyright (c) 2026 Hadi Sarhangi Fard
   GitHub: https://github.com/Hadifard · LinkedIn: https://www.linkedin.com/in/hadi-sarhangi-fard-mech-eng
+
+  At every release: replace the installers in the main folder, and the version in the links and names below
+  (macOS, Ubuntu / Debian, Fedora), in `prez --version` and in the picture's address.
 -->
-<p align="center">
-  <img src="assets/prez.svg" width="112" alt="PREZ logo">
-</p>
-
-<h1 align="center">PREZ</h1>
+<h1 align="center"><img src="assets/prez.svg" width="52" align="center" alt="">&nbsp; PREZ</h1>
 
 <p align="center">
-  <b>Cut the tokens your AI coding agent spends reading command output.</b><br>
-  PREZ sits between your tools and the model and hands it the part of the output that matters.
-  Nothing important is dropped, and anything it shortens can be fetched in full.
+  <b>Cuts the tokens your AI coding agent spends reading command output.</b><br>
+  Free, for Windows, macOS and Linux. Works with Claude Code, OpenAI Codex, GitHub Copilot CLI, Google Antigravity and more.
 </p>
+
+## Install
+
+**Click the file for your computer. The download starts right away.**
+
+| Your computer | Click to download | Then |
+|---|---|---|
+| **Windows 10 / 11** (most PCs) | ⬇ [**PREZ-Setup-Windows-x64.exe**](https://github.com/Hadifard/prez-ai/releases/latest/download/PREZ-Setup-Windows-x64.exe) | open it → **Yes** |
+| Windows, 32-bit | ⬇ [**PREZ-Setup-Windows-x86.exe**](https://github.com/Hadifard/prez-ai/releases/latest/download/PREZ-Setup-Windows-x86.exe) | open it → **Yes** |
+| Windows on ARM (Snapdragon, Surface Pro X) | ⬇ [**PREZ-Setup-Windows-arm64.exe**](https://github.com/Hadifard/prez-ai/releases/latest/download/PREZ-Setup-Windows-arm64.exe) | open it → **Yes** |
+| **Mac** (Intel and Apple M1–M4) | ⬇ [**PREZ-0.2.6-macOS.pkg**](https://github.com/Hadifard/prez-ai/releases/download/v0.2.6/PREZ-0.2.6-macOS.pkg) | open it; if macOS blocks it: right-click → **Open** |
+| **Linux**, any distribution | ⬇ [**PREZ-Installer-Linux.sh**](https://github.com/Hadifard/prez-ai/releases/latest/download/PREZ-Installer-Linux.sh) | in a terminal: `sh PREZ-Installer-Linux.sh` |
+| Ubuntu / Debian | ⬇ [**prez_0.2.6_amd64.deb**](https://github.com/Hadifard/prez-ai/releases/download/v0.2.6/prez_0.2.6_amd64.deb)<br>⬇ [**prez_0.2.6_arm64.deb**](https://github.com/Hadifard/prez-ai/releases/download/v0.2.6/prez_0.2.6_arm64.deb) (ARM) | `sudo apt install ./prez_0.2.6_amd64.deb`, then `prez init` |
+| Fedora / RHEL / openSUSE | ⬇ [**prez-0.2.6-1.x86_64.rpm**](https://github.com/Hadifard/prez-ai/releases/download/v0.2.6/prez-0.2.6-1.x86_64.rpm)<br>⬇ [**prez-0.2.6-1.aarch64.rpm**](https://github.com/Hadifard/prez-ai/releases/download/v0.2.6/prez-0.2.6-1.aarch64.rpm) (ARM) | `sudo dnf install ./prez-0.2.6-1.x86_64.rpm`, then `prez init` |
+
+**Then close Claude Code completely and open it again.** That is all: PREZ now works by itself. You do not need Git, a
+GitHub account or administrator rights on Windows.
+
+**Where the files are**
+
+- on this page, in the file list above: the names that start with `PREZ-` or `prez`;
+- on the release page: <https://github.com/Hadifard/prez-ai/releases/latest>
+
+### If Windows stops you
+
+| You see | Do this |
+|---|---|
+| The browser says the file *isn't commonly downloaded* | choose **Keep** |
+| *Windows protected your PC* | **More info** → **Run anyway** |
+| *Smart App Control blocked…* (Windows 11) | Windows has no exception for a single app here: PREZ cannot be installed while Smart App Control is on. [What Microsoft says about it](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions) |
+
+These messages appear because PREZ is not code-signed yet. To check a file yourself, compare it with
+[SHA256SUMS.txt](https://github.com/Hadifard/prez-ai/releases/latest/download/SHA256SUMS.txt).
+
+### Is it working?
+
+Open a **new** session in Claude Code and write: *List the files in C:\Windows\System32 with a command.* A new row appears
+in PREZ's **EVENT LOG**, and the percentages move away from zero. PREZ shortens the output of commands, so a session in
+which the agent runs no commands stays at zero.
+
+- **Still at zero?** Close Claude Code completely (also its icon beside the clock) and open it again. PREZ needs Claude
+  Code 2.1.121 or newer, and sessions that run on your own computer, not in the cloud.
+- **Update:** open the new setup file. You do not have to uninstall first, and your savings history is kept.
+- **Uninstall:** [below](#uninstall). **Something else?** [Tell me](https://github.com/Hadifard/prez-ai/issues).
+
+<details>
+<summary>Install from a terminal, portable files, and what setup changes on your PC</summary>
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/Hadifard/prez-ai/main/install.ps1 | iex
+```
+
+macOS and Linux:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Hadifard/prez-ai/main/install.sh | sh
+```
+
+Check it with `prez --version` (`prez 0.2.6`) and see your savings with `prez gain`.
+
+The [release page](https://github.com/Hadifard/prez-ai/releases/latest) also has portable zips for Windows,
+`PREZ-Installer-macOS.sh`, and `tar.gz` archives of the `prez` command for macOS and Linux.
+
+On Windows, setup installs for your user only, to `%USERPROFILE%\.prez\bin`. It adds that folder to your `PATH`, its hooks
+to Claude Code's settings, Start menu and desktop shortcuts, and **PREZ** to *Settings → Apps*. The dashboard starts with
+Windows and whenever an AI agent opens. Not sure which Windows you have? *Settings → System → About → System type*.
+
+</details>
+
+---
 
 <p align="center">
   <a href="https://github.com/Hadifard/prez-ai/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/Hadifard/prez-ai?color=13a66b"></a>
   <a href="https://github.com/Hadifard/prez-ai/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Hadifard/prez-ai/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
-  <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-555">
 </p>
 
 <p align="center">
   <b>83% fewer tokens</b> on a public benchmark of everyday commands ·
-  <b>70%</b> on the outputs it changed in 6 days of real use ·
-  works with <b>Claude Code, OpenAI Codex, GitHub Copilot CLI, Google Antigravity (Gemini)</b>, Cursor, Windsurf and any chat
+  <b>70%</b> on the outputs it changed in 6 days of real use
 </p>
 
 <p align="center">
   <img src="docs/img/dashboard.png?v=0.2.6" alt="PREZ dashboard: savings rooms, process view, event log with agent, model and effort" width="900">
 </p>
 
----
+**More:** [What it does](#what-it-does) · [How much it saves](#how-much-it-saves) · [Agents](#works-with-your-agent) ·
+[Compression levels](#compression-levels) · [How it works](#how-it-works) · [Safety](#what-prez-never-does) ·
+[Dashboard](#the-dashboard) · [Commands](#commands) · [Uninstall](#uninstall) · [Build](#build-from-source) ·
+[Questions](#questions) · [Author](#author)
 
-## Contents
+## What it does
 
-- [Why](#why) · [How much it saves](#how-much-it-saves) · [Install](#install) · [Use it](#use-it)
-- [Agents and models](#works-with-your-agent) · [Compression levels](#compression-levels) · [How it works](#how-it-works)
-- [Safety](#what-prez-never-does) · [Dashboard](#the-dashboard) · [Commands](#commands) · [Uninstall](#uninstall) · [Build](#build-from-source) · [Author](#author)
+An AI coding agent runs commands and reads everything they print: test runs, build logs, searches over a whole project.
+Most of it is noise, such as progress bars, passing tests and repeated lines. You pay for every token, and again on every
+later turn, because the output stays in the conversation.
 
-## Why
+PREZ sits between the command and the model:
 
-An AI coding agent runs commands and reads everything they print: `git log`, test runs, `grep` over a whole
-project, build logs, directory listings. Most of it is noise (progress bars, passing tests, repeated lines,
-hints, padding). The model still pays for every token, and it pays again on every later turn, because the
-output stays in the conversation.
+- it **removes the noise** and keeps errors, warnings, file paths and line numbers;
+- it **shortens very long output** and keeps the full text on your computer, where the agent can fetch it (`prez show <id>`);
+- it **leaves the rest alone**: output it cannot make at least 5% smaller, and source files the agent reads to edit.
 
-PREZ catches each output before the model sees it and:
+With Claude Code you do nothing: commands run exactly as Claude wrote them, and PREZ only replaces the output Claude
+reads. Permission rules are not affected, and if anything goes wrong, Claude gets the original output. When something was
+shortened, the model sees a last line like this:
 
-- **filters** it per command (git, cargo, npm/jest/vitest, pytest, pip, ls, grep/rg, find, docker, kubectl,
-  PowerShell tables, Python output and more): drops noise, keeps errors, warnings, paths and line numbers;
-- **cleans** it for any command: ANSI colors, progress bars, blank-line runs, repeated and near-identical
-  lines, library stack frames;
-- **caps** very long output to a token budget, keeping the head, the tail and every line that looks
-  important, and stores the full text so the model can ask for it (`prez show <id>`);
-- **skips** outputs it cannot improve by at least 5%, and never touches source files the agent is reading
-  to edit.
+```
+[prez: output shortened ~11,942→~947 tokens. Full output: prez show 3df850fb9254]
+```
 
-One small Rust binary, no network access, no telemetry. Everything stays on your machine.
+PREZ is a small Rust program without telemetry. Everything stays on your machine.
 
 ## How much it saves
 
-All numbers below are measured, and the benchmark is reproducible: [`bench/run.py`](bench/run.py)
-clones the projects at fixed tags, runs the commands and feeds each output to PREZ exactly as Claude Code
-does. Token counts use the same estimator for every column. Full method: [docs/benchmark.md](docs/benchmark.md).
+All numbers are measured. The benchmark is reproducible: [`bench/run.py`](bench/run.py) clones the projects at fixed tags,
+runs the commands and feeds each output to PREZ exactly as Claude Code does. Token counts use the same estimator for every
+column. Full method: [docs/benchmark.md](docs/benchmark.md).
 
 ### Public benchmark: 24 everyday commands on [flask](https://github.com/pallets/flask) 3.0.0, [express](https://github.com/expressjs/express) 4.19.2 and [ripgrep](https://github.com/BurntSushi/ripgrep) 14.1.0
 
@@ -103,9 +170,8 @@ how to get it.
 
 ### Real use: 6 days of one developer's Claude Code sessions
 
-The author's own sessions (3,081 tool outputs: shell commands, searches and file reads) were replayed
-through PREZ at L2. Only totals are published, no commands or content
-([bench/real-usage.json](bench/real-usage.json)).
+The author's own sessions (3,081 tool outputs: shell commands, searches and file reads) were replayed through PREZ at L2.
+Only totals are published, no commands or content ([bench/real-usage.json](bench/real-usage.json)).
 
 <p align="center"><img src="docs/img/real-usage.svg" alt="Savings on real usage" width="860"></p>
 
@@ -113,92 +179,20 @@ through PREZ at L2. Only totals are published, no commands or content
 |---|---|
 | Outputs PREZ changed | 359, from 740,970 to 219,151 tokens: **70.4% saved** |
 | Outputs passed through unchanged (gain < 5%) | 586 (266,338 tokens) |
-| All tool output, including source-file reads PREZ deliberately leaves alone (v0.1.0) | 13.65M to 12.44M characters: **8.9% smaller** |
+| All tool output, including the source files PREZ leaves alone | 13.65M to 12.44M characters: **8.9% smaller** |
 | Where the saving came from | 86% length cap (full copy kept), 8% command filters, 5% similar lines, the rest cleanup |
 
-**How to read these numbers honestly**
+**How to read these numbers**
 
-- "70%" counts the outputs PREZ changed. That is how RTK's `rtk gain` counts, so the two compare directly.
-- "9%" is the share of *all* tool output. It is lower because most of what an agent reads is source code
-  it is about to edit through Read, and PREZ never changes that.
-
-**Since v0.1.1: file content printed by commands.** v0.1.0 left every chain with `cat`, `sed -n` or `head` in it
-untouched, which on a day of real work meant almost nothing was compressed. v0.1.1 handles them in an *exact*
-mode: no line is changed, and only a very long output loses its middle, marked and recoverable. On one day of the
-author's sessions (210 shell outputs over ~300 tokens, 544,923 tokens raw):
-
-| Level | v0.1.0 | v0.1.1 |
-|---|---:|---:|
-| L1 Minimal | 0.0% | 0.4% |
-| **L2 Balanced** | 1.9% | **45.6%** |
-| L3 Firm | 2.4% | **57.1%** |
-| L4 Aggressive | 3.1% | **69.3%** |
-| L5 Maximum | 3.5% | **79.6%** |
-- Your total bill also includes your prompts, the model's answers and the whole conversation re-read on each
-  turn (mostly from the prompt cache). PREZ shrinks the tool-output part, and because that output stays in
-  the context, every later turn gets smaller too.
-
-## Install
-
-Download **one file** for your system from the [latest release](https://github.com/Hadifard/prez-ai/releases/latest)
-and open it:
-
-| System | File | How |
-|---|---|---|
-| **Windows** 10/11, 64-bit (most PCs) | `PREZ-Setup-Windows-x64.exe` | double-click → **Yes** |
-| Windows 32-bit | `PREZ-Setup-Windows-x86.exe` | double-click → **Yes** |
-| Windows on ARM (Surface Pro X, Snapdragon) | `PREZ-Setup-Windows-arm64.exe` | double-click → **Yes** |
-| **macOS** (Intel and Apple M1–M4) | `PREZ-<version>-macOS.pkg` | double-click; if macOS blocks it: right-click → **Open** |
-| **Linux** x64 and ARM64, any distribution | `PREZ-Installer-Linux.sh` | `sh PREZ-Installer-Linux.sh` |
-| Ubuntu / Debian | `prez_<version>_amd64.deb` (`_arm64.deb`) | `sudo apt install ./prez_<version>_amd64.deb`, then `prez init` |
-| Fedora / RHEL / openSUSE | `prez-<version>-1.x86_64.rpm` (`.aarch64.rpm`) | `sudo dnf install ./prez-<version>-1.x86_64.rpm`, then `prez init` |
-
-Not sure which Windows you have? Settings → System → About → *System type*.
-
-The installers are not code-signed yet, so Windows may show *"Windows protected your PC"*: click **More info → Run
-anyway**. Each file's SHA-256 is in `SHA256SUMS.txt` of the release.
-
-On Windows, setup installs for your user only (no administrator rights) to `%USERPROFILE%\.prez\bin`, adds it to
-your `PATH`, sets up Claude Code, adds Start menu and desktop shortcuts, starts the dashboard (from then on it starts
-with Windows and whenever an AI agent opens) and adds **PREZ** to *Settings → Apps*, where you can uninstall it.
-
-Other files in each release: portable zips for Windows (`prez-windows-<arch>.zip`), `PREZ-Installer-macOS.sh`, and
-`tar.gz` archives of the `prez` command for macOS and Linux.
-
-### From a terminal
-
-Windows (PowerShell):
-
-```powershell
-irm https://raw.githubusercontent.com/Hadifard/prez-ai/main/install.ps1 | iex
-```
-
-macOS and Linux:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/Hadifard/prez-ai/main/install.sh | sh
-```
-
-### Then
-
-Restart Claude Code. That's it: there is nothing else to configure.
-
-```sh
-prez --version     # prez 0.2.6
-prez gain          # tokens saved so far
-```
-
-## Use it
-
-**With Claude Code you do nothing.** PREZ runs as a `PostToolUse` hook: commands run exactly as Claude
-wrote them, and PREZ only replaces the output Claude reads (Bash, PowerShell, Grep, and reads of log/data
-files). Permission rules are not affected. If anything goes wrong, the hook gives Claude the original output.
-
-When PREZ shortens an output, the model sees a last line like this and can fetch the rest itself:
-
-```
-[prez: output shortened ~11,942→~947 tokens. Full output: prez show 3df850fb9254]
-```
+- "70%" counts the outputs PREZ changed. RTK's `rtk gain` counts the same way, so the two compare directly.
+- "9%" is the share of *all* tool output. It is lower because most of what an agent reads is source code it is about to
+  edit, and PREZ never changes that. It was measured with the first version, which also left alone every command that
+  prints a file (`cat`, `sed -n`, `head`). PREZ now shortens those when they are very long, without changing a line. On
+  one day of the author's sessions (210 shell outputs over ~300 tokens, 544,923 tokens), that raised the saving at L2
+  from 1.9% to **45.6%**.
+- Your total bill also includes your prompts, the model's answers and the conversation that is read again on each turn,
+  mostly from the prompt cache. PREZ shrinks the tool-output part. That output stays in the conversation, so every later
+  turn gets smaller too.
 
 ## Works with your agent
 
@@ -314,7 +308,7 @@ anywhere and it comes back there, or drag an edge or a corner to make it up to t
 ## Uninstall
 
 **Windows:** *Settings → Apps → PREZ → Uninstall*. This removes the program, shortcuts, autostart and the hooks in
-Claude Code and other agents; your savings history in `%USERPROFILE%\.prez` is kept (delete that folder to remove it).
+Claude Code and other agents. Your savings history in `%USERPROFILE%\.prez` is kept; delete that folder to remove it.
 
 **macOS / Linux:**
 
@@ -322,7 +316,7 @@ Claude Code and other agents; your savings history in `%USERPROFILE%\.prez` is k
 prez init --uninstall && rm -rf ~/.prez ~/.local/bin/prez     # .pkg: also  sudo rm /usr/local/bin/prez
 ```
 
-`sudo apt remove prez` or `sudo dnf remove prez` if you installed the `.deb` or `.rpm` (run `prez init --uninstall` first).
+With the `.deb` or `.rpm`: run `prez init --uninstall`, then `sudo apt remove prez` or `sudo dnf remove prez`.
 
 ## Build from source
 
@@ -342,20 +336,20 @@ Reproduce the benchmark: `python bench/run.py --prez target/release/prez` then `
 Layout: `crates/prez-core` (compression engine), `crates/prez-cli` (the `prez` command and agent hooks),
 `crates/prez-app` (dashboard and tray app), `bench/` (benchmark), `docs/` (charts, notes).
 
-## FAQ
+## Questions
 
-**Will the model miss something?** Errors, warnings, paths and line numbers are always kept. Anything cut
-by the budget is stored, and the model is told how to fetch it. At L2, a third of the benchmark saving
-is fully lossless; the rest is the cap on very long outputs.
+**Will the model miss something?** Errors, warnings, paths and line numbers are always kept. Anything the length cap
+cuts is stored, and the model is told how to fetch it. At L2, a third of the benchmark saving loses nothing at all; the
+rest is the cap on very long outputs.
 
-**Does it slow things down?** The hook runs a native binary in a few milliseconds per output.
+**Does it slow things down?** The hook runs a native program for a few milliseconds per output.
 
-**Does it work offline / with my private code?** Yes. PREZ makes no network requests.
+**Does it work offline, with my private code?** Yes. PREZ makes no network requests.
 
-**How is this different from RTK?** RTK rewrites a known set of commands into its own versions. PREZ
-leaves your commands alone and works on any output: per-command filters where it knows the command,
-generic cleanup everywhere else, plus Grep and log reads, repeated outputs, a recoverable budget cap,
-other agents, and a live dashboard. On the same 21 outputs above: RTK 56%, PREZ 84%.
+**How is this different from RTK?** RTK rewrites a known set of commands into its own versions. PREZ leaves your
+commands alone and works on any output: filters where it knows the command and general cleanup everywhere else, plus
+searches and log files, repeated outputs, a length cap that keeps the full text, other agents, and a live dashboard. On
+the same 21 outputs above: RTK 56%, PREZ 84%.
 
 ## Author
 
