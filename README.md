@@ -42,7 +42,7 @@ GitHub account or administrator rights on Windows.
 |---|---|
 | The browser says the file *isn't commonly downloaded* | choose **Keep** |
 | *Windows protected your PC* | **More info** → **Run anyway** |
-| *Smart App Control blocked…* (Windows 11) | Windows has no exception for a single app here: PREZ cannot be installed while Smart App Control is on. [What Microsoft says about it](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions) |
+| *Smart App Control blocked…* (Windows 11) | Windows has no exception for a single app here: PREZ cannot be installed while Smart App Control is on, so turn off temporarily smart control before installing the PREZ. [What Microsoft says about it](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions) |
 
 These messages appear because PREZ is not code-signed yet. To check a file yourself, compare it with
 [SHA256SUMS.txt](https://github.com/Hadifard/prez-ai/releases/latest/download/SHA256SUMS.txt).
