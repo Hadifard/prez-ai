@@ -112,7 +112,7 @@ canvas{display:block}
 .bar i{display:block;height:100%;transition:width .8s;background:var(--saved)}
 
 /* main */
-.main{display:grid;grid-template-columns:minmax(0,1fr) 450px;gap:8px;min-height:0}
+.main{display:grid;grid-template-columns:minmax(0,1fr) clamp(470px,37vw,560px);gap:8px;min-height:0}
 .last{font-family:var(--mono);font-size:10px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:560px}
 .last b{color:var(--text);font-weight:400} .last .g{color:var(--saved)}
 .tabs{display:flex;gap:0;border:1px solid var(--line2);border-radius:3px;overflow:hidden}
@@ -124,8 +124,15 @@ canvas{display:block}
 /* log */
 .log{overflow-y:auto;overflow-x:hidden;font-family:var(--mono);font-size:10.5px;scrollbar-width:thin;scrollbar-color:var(--line3) transparent}
 .log::-webkit-scrollbar{width:7px}.log::-webkit-scrollbar-thumb{background:var(--line3);border-radius:4px}
-.lrow{display:grid;grid-template-columns:54px 34px minmax(0,1fr) 50px 48px 42px;gap:6px;align-items:center;height:21px;padding:0 10px;border-bottom:1px solid #151a20;color:var(--mid)}
+.lrow{display:grid;grid-template-columns:54px 34px minmax(0,1fr) 84px 44px 42px 42px;gap:6px;align-items:center;height:21px;padding:0 10px;border-bottom:1px solid #151a20;color:var(--mid)}
 .lrow.h{color:var(--dim2);font-size:9px;letter-spacing:.1em;height:20px;background:var(--panel)}
+.lrow.h button{font:inherit;letter-spacing:inherit;color:inherit;text-align:left;white-space:nowrap;padding:0}
+.lrow.h button.n{text-align:right}
+.lrow.h button:hover{color:var(--text)}
+.lrow.h button.on{color:var(--saved)}
+.lrow .acc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mid)}
+.lrow .acc b{color:var(--text);font-weight:600}
+.lrow .acc.no{color:var(--dim2)}
 .lrow .d{display:flex;align-items:center;gap:4px;overflow:hidden;white-space:nowrap;color:var(--text)}
 .lrow .d .t{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .lrow .d em{flex-shrink:0}
@@ -360,7 +367,7 @@ html.mini #mini{display:flex;flex-direction:column;position:fixed;inset:0;isolat
     <div class="panel">
       <div class="ph"><span class="t">Event log</span>
         <div class="r"><div class="tabs" id="ftabs"><button data-f="c" class="on">PREZ</button><button data-f="l">LLM</button><button data-f="all">ALL</button></div></div></div>
-      <div class="lrow h"><span>TIME</span><span>SRC</span><span>COMMAND</span><span class="n">IN</span><span class="n">OUT</span><span class="n">SAVED</span></div>
+      <div class="lrow h" id="lhead"></div>
       <div class="pb log" id="log"></div>
     </div>
   </section>
@@ -376,11 +383,13 @@ html.mini #mini{display:flex;flex-direction:column;position:fixed;inset:0;isolat
       <div class="pb"><canvas id="c-use" class="fill"></canvas></div>
     </div>
     <div class="panel">
-      <div class="ph"><span class="t">By command</span></div>
+      <div class="ph"><span class="t">By command</span>
+        <div class="r"><div class="tabs" id="s-cmd"><button data-s="v" class="on" title="Sort by tokens saved">TOKENS</button><button data-s="n" title="Sort by name">NAME</button></div></div></div>
       <div class="pb hbars" id="b-cmd"></div>
     </div>
     <div class="panel">
-      <div class="ph"><span class="t">By stage</span></div>
+      <div class="ph"><span class="t">By stage</span>
+        <div class="r"><div class="tabs" id="s-stage"><button data-s="v" class="on" title="Sort by tokens saved">TOKENS</button><button data-s="n" title="Sort by name">NAME</button></div></div></div>
       <div class="pb hbars" id="b-stage"></div>
     </div>
   </section>
@@ -446,7 +455,7 @@ function fit(cv) {
 // ---------------- state ----------------
 const S = {
   sqz: [], pass: [], usage: new Map(), cfg: null, sessionStart: Date.now(), opened: Date.now(),
-  range: 86400000, filter: 'c', log: [], A: null, dirty: true, visible: true, hidden: new Set(), claudeLoaded: false, last: null,
+  range: 86400000, filter: 'c', log: [], A: null, dirty: true, visible: true, hidden: new Set(), sort: {k: 't', d: -1}, bars: {cmd: 'v', stage: 'v'}, claudeLoaded: false, last: null,
 };
 
 window.prez = {
@@ -468,8 +477,42 @@ window.prez = {
   range(r) { S.range = +r || S.range; document.querySelectorAll('.rl').forEach(x => x.textContent = RANGE_NAMES[S.range]); S.dirty = true; },
 };
 
+// ---------------- accounts ----------------
+// Every account gets a number in the order PREZ first saw it. Records are only ever added, so numbers stay the same.
+const acc = {nums: new Map(), ses: new Map()};  // agent|name → number; Claude session → [[from, name]…] ('' = the terminal login)
+const accKey = (agent, name) => (agent || 'claude') + '|' + name;
+function learnAccounts(b) {
+  const seen = [];
+  for (const a of b.accounts || []) {
+    if (!acc.ses.has(a.session)) acc.ses.set(a.session, []);
+    acc.ses.get(a.session).push([a.ts_ms, a.account]);
+    if (a.account) seen.push([a.ts_ms, accKey(a.agent, a.account)]);
+  }
+  for (const r of b.prez || b.sqz || []) if (r.account) seen.push([r.ts_ms || r.ts * 1000, accKey(r.agent, r.account)]);
+  seen.sort((x, y) => x[0] - y[0]);
+  for (const [, k] of seen) if (!acc.nums.has(k)) acc.nums.set(k, acc.nums.size + 1);
+}
+// The account of a row; '' when PREZ did not know it (records from before 0.2.7, say).
+function accountOf(e) {
+  if (e.kind !== 'l') return e.account || '';
+  const at = L => { let v; for (const [t, name] of L || []) if (t <= e.t) v = name; return v; };
+  const own = acc.ses.get(e.n);
+  if (e.n && own) {
+    const v = at(own); if (v !== undefined) return v;
+    if (own[0][0] - e.t < 600e3) return own[0][1];  // the session's first reply comes just before its first tool call
+  }
+  return e.x ? '' : at(acc.ses.get('')) || '';
+}
+const accNum = e => { const n = accountOf(e); return n ? acc.nums.get(accKey(e.agent, n)) || 0 : 0; };
+function accCell(e) {
+  const name = accountOf(e); if (!name) return '<span class="acc no" title="Account not known">—</span>';
+  const who = e.agent ? AGENT[e.agent] || e.agent : 'Claude';
+  return `<span class="acc" title="Account ${accNum(e)} · ${esc(who)} · ${esc(name)}"><b>${accNum(e)}</b> ${esc(name.replace(/@[^\s]+/, ''))}</span>`;
+}
+
 function ingest(b) {
   const live = b.type === 'delta';
+  learnAccounts(b);
   for (const r of b.prez || b.sqz || []) {
     // Passed through unchanged (or under 5% smaller, as older records were): not a compression.
     const t = r.ts_ms || r.ts * 1000, src = r.source || 'hook';
@@ -477,7 +520,7 @@ function ingest(b) {
       S.pass.push({t, before: r.before || 0}); if (live) flow.event({kind: 'p', before: r.before || 0, after: r.before || 0, stages: {}}); continue;
     }
     const e = {kind: r.source === 'bypass' ? 'b' : 'c', t: r.ts_ms || r.ts * 1000, cmd: r.cmd || '?', before: r.before || 0, after: r.after || 0,
-      project: r.project || '', stages: r.stages || {}, agent: r.agent || ''};
+      project: r.project || '', stages: r.stages || {}, agent: r.agent || '', account: r.account || ''};
     S.sqz.push(e);
     if (live) { flow.event(e); pushLog(e, true); if (e.kind === 'c') setLast(e); }
   }
@@ -485,6 +528,7 @@ function ingest(b) {
     const prev = S.usage.get(u.i); S.usage.set(u.i, u);
     if (live && !prev && Date.now() - u.t < 600e3) { pushLog({kind: 'l', ...u}, true); flow.llm(); }
   }
+  if (live && (b.accounts || []).length) renderLog();
   if (b.claude_loaded) S.claudeLoaded = true;
   if (!live) {
     S.sqz.sort((a, b) => a.t - b.t);
@@ -724,18 +768,46 @@ function logRow(e) {
   if (e.kind === 'l') {
     const inp = e.a + e.r + e.w;
     return `<div class="lrow ${e.isNew ? 'new' : ''}"><span>${hms(e.t)}</span><span class="src l">LLM</span>
-      <span class="d" title="${esc(e.m || '')}${e.e ? ' · effort ' + esc(e.e) : ''}"><span class="t">${(([p, n]) => (p ? `<b class="prov">${p}</b> ` : '') + esc(n))(modelName(e.m))}</span>${e.e ? `<em class="eff">${esc(EFFORT[e.e] || e.e)}</em>` : ''}${e.s ? '<em>sub</em>' : ''}</span><span class="n">${cmp(inp)}</span><span class="n">${cmp(e.o)}</span>${(v => v
+      <span class="d" title="${esc(e.m || '')}${e.e ? ' · effort ' + esc(e.e) : ''}"><span class="t">${(([p, n]) => (p ? `<b class="prov">${p}</b> ` : '') + esc(n))(modelName(e.m))}</span>${e.e ? `<em class="eff">${esc(EFFORT[e.e] || e.e)}</em>` : ''}${e.s ? '<em>sub</em>' : ''}</span>${accCell(e)}<span class="n">${cmp(inp)}</span><span class="n">${cmp(e.o)}</span>${(v => v
         ? `<span class="n g" title="PREZ removed ${fmt(v)} tokens of tool output that this request carried: it was ${pct(v / (inp + v), 1)} smaller">−${pct(v / (inp + v), v / (inp + v) < .1 ? 1 : 0)}</span>`
         : `<span class="n" style="color:var(--dim2)" title="No tool output was shortened for this request">0%</span>`)(llmSaved().get(e.i) || 0)}</div>`;
   }
   const r = e.before ? (e.before - e.after) / e.before : 0, b = e.kind === 'b';
   return `<div class="lrow ${e.isNew ? 'new' : ''}"><span>${hms(e.t)}</span><span class="src ${b ? 'b' : 'c'}">${b ? 'BYP' : 'PREZ'}</span>
-    <span class="d"><span class="t">${esc(e.cmd)}</span>${e.agent ? `<em class="eff">${esc(AGENT[e.agent] || e.agent)}</em>` : ''}</span><span class="n">${cmp(e.before)}</span><span class="n">${cmp(e.after)}</span>
+    <span class="d"><span class="t">${esc(e.cmd)}</span>${e.agent ? `<em class="eff">${esc(AGENT[e.agent] || e.agent)}</em>` : ''}</span>${accCell(e)}<span class="n">${cmp(e.before)}</span><span class="n">${cmp(e.after)}</span>
     <span class="n ${b ? '' : 'g'}">${b ? '0%' : '−' + pct(r, 0)}</span></div>`;
 }
+// Click a column title to sort by it, click again to reverse. Equal rows stay newest first.
+const COLS = [['t', 'TIME'], ['src', 'SRC'], ['cmd', 'COMMAND'], ['acc', 'ACCOUNT'], ['in', 'IN', 1], ['out', 'OUT', 1], ['sav', 'SAVED', 1]];
+const llm = e => e.kind === 'l', llmIn = e => e.a + e.r + e.w;
+const SORT = {
+  t: e => e.t, src: e => llm(e) ? 'LLM' : e.kind === 'b' ? 'BYP' : 'PREZ',
+  cmd: e => (llm(e) ? modelName(e.m).join(' ') : e.cmd).toLowerCase(), acc: e => accNum(e) || Infinity,  // unknown accounts last
+  in: e => llm(e) ? llmIn(e) : e.before, out: e => llm(e) ? e.o : e.after,
+  sav: e => { const v = llm(e) ? llmSaved().get(e.i) || 0 : e.before - e.after, all = llm(e) ? llmIn(e) + v : e.before; return all ? v / all : 0; },
+};
+function sortLog(list) {
+  const {k, d} = S.sort, rows = list.map(e => [SORT[k](e), e]);
+  return rows.sort(([a, x], [b, y]) => (a < b ? -d : a > b ? d : 0) || y.t - x.t).map(r => r[1]);
+}
+function renderHead() {
+  $('#lhead').innerHTML = COLS.map(([k, name, n]) => { const on = S.sort.k === k;
+    return `<button data-k="${k}" class="${n ? 'n' : ''}${on ? ' on' : ''}" title="Sort by ${name.toLowerCase()}">${name}${on ? (S.sort.d > 0 ? '▴' : '▾') : ''}</button>`; }).join('');
+}
+$('#lhead').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return; const k = b.dataset.k;
+  S.sort = {k, d: S.sort.k === k ? -S.sort.d : ['src', 'cmd', 'acc'].includes(k) ? 1 : -1};
+  renderHead(); $('#log').scrollTop = 0; renderLog();
+};
+renderHead();
+for (const id of ['cmd', 'stage']) $('#s-' + id).onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  S.bars[id] = b.dataset.s; [...$('#s-' + id).children].forEach(x => x.classList.toggle('on', x === b)); S.dirty = true;
+};
 function renderLog() {
-  const list = S.log.filter(e => S.filter === 'all' || (S.filter === 'c' ? e.kind !== 'l' : e.kind === 'l'));
-  const el = $('#log'), keep = el.scrollTop > 0 ? el.scrollTop + 21 * list.filter(e => e.isNew).length : 0;
+  const list = sortLog(S.log.filter(e => S.filter === 'all' || (S.filter === 'c' ? e.kind !== 'l' : e.kind === 'l')));
+  const newestFirst = S.sort.k === 't' && S.sort.d < 0;
+  const el = $('#log'), keep = el.scrollTop > 0 ? el.scrollTop + (newestFirst ? 21 * list.filter(e => e.isNew).length : 0) : 0;
   el.innerHTML = list.length ? list.map(logRow).join('')
     : `<div class="empty">${S.filter === 'l' ? 'No LLM responses yet.' : 'No compressed output yet. Run a command with long output in your AI agent.'}</div>`;
   el.scrollTop = keep;
@@ -1284,7 +1356,7 @@ hover('#c-sav', 'sav', i => { const A = S.A, s = A.bS[i], v = A.bV[i];
 hover('#c-use', 'use', i => span(i) + USE.map(u => `<div style="color:${u.k === 'r' ? 'var(--mid)' : u.c}">${u.name.padEnd(11, '\u00a0')} ${fmt(S.A.bu[u.k][i])}</div>`).join(''));
 
 function hbars(id, rows, color) {
-  const tot = rows.reduce((s, r) => s + r.v, 0), max = rows.length ? rows[0].v : 1;
+  const tot = rows.reduce((s, r) => s + r.v, 0), max = Math.max(1, ...rows.map(r => r.v));
   const html = rows.length ? rows.map(r => `<div class="hb"><div class="top"><span title="${esc(r.name)}">${esc(r.name)}</span><span>${cmp(r.v)} · ${pct(r.v / tot, 0)}</span></div>
     <div class="tr"><i data-w="${(r.v / max * 100).toFixed(1)}" style="background:${r.c || color}"></i></div></div>`).join('')
     : '<div class="empty" style="padding:30px 0">No data in this range</div>';
@@ -1292,11 +1364,13 @@ function hbars(id, rows, color) {
   requestAnimationFrame(() => el.querySelectorAll('.tr i').forEach(i => i.style.width = i.dataset.w + '%'));
 }
 function drawShares(A) {
+  const by = (id, rows) => S.bars[id] === 'n' ? rows.sort((a, b) => a.name.localeCompare(b.name)) : rows;
   const cmds = [...A.cmds.entries()].sort((a, b) => b[1] - a[1]), top = cmds.slice(0, 5).map(([name, v]) => ({name, v}));
+  by('cmd', top);
   const rest = cmds.slice(5).reduce((s, [, v]) => s + v, 0); if (rest) top.push({name: `other (${cmds.length - 5})`, v: rest, c: C.dim2});
   hbars('#b-cmd', top, C.saved);
-  hbars('#b-stage', [...A.stages.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 6)
-    .map(([k, v]) => ({name: STAGE_NAMES[k] || k, v, c: k === 'unknown' ? C.dim2 : C.saved})), C.saved);
+  hbars('#b-stage', by('stage', [...A.stages.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 6)
+    .map(([k, v]) => ({name: STAGE_NAMES[k] || k, v, c: k === 'unknown' ? C.dim2 : C.saved}))), C.saved);
 }
 
 // ---------------- mini window ----------------

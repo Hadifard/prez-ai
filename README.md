@@ -284,6 +284,9 @@ tool output ─► per-command filter ─► ANSI / progress ─► blank lines 
   (**FT-301**), in tokens per minute over the last five minutes, or since the last compressed output if that is longer
   ago; they follow both valves (all three sink to zero on bypass), and `≈` marks a value expected at a new level or
   after a bypass until real outputs arrive;
+- the **event log** lists every output and every Claude reply with its model, effort and account. Accounts are numbered
+  in the order PREZ first saw them; point at one to see its full name. Click a column title to sort by it, and again to
+  reverse; *By command* and *By stage* sort by tokens or by name;
 - live counters for this session and all time (saved / processed), the current saving rate, Claude usage,
   savings over time, and the share per command and per stage.
 
@@ -344,6 +347,17 @@ cuts is stored, and the model is told how to fetch it. At L2, a third of the ben
 rest is the cap on very long outputs.
 
 **Does it slow things down?** The hook runs a native program for a few milliseconds per output.
+
+**I switch between several accounts. Does PREZ keep up?** Yes. The hook looks up the account each time it runs, so a new
+sign-in shows from the next command on, also when two sessions use different accounts. If you keep accounts in separate
+folders with `CLAUDE_CONFIG_DIR`, run `prez init` once with that variable set for each folder. PREZ reads only the account's
+name from the agent's own files, keeps it in `~/.prez`, and never stores a password or token. It shows `—` when the agent
+does not say who is signed in: records from before 0.2.7, Antigravity, and Codex set to keep its login in the system's
+credential store. Codex sessions that are open side by side in one Codex folder all show the latest sign-in.
+
+**Terminal, app or browser?** PREZ works wherever the agent runs commands on your own computer: Claude Code in the terminal,
+in an editor or in the Claude app's Code tab, and the Codex CLI and app, however you signed in. Chats on claude.ai and
+chatgpt.com, and cloud sessions, run their commands on the provider's servers, where no program on your PC can reach them.
 
 **Does it work offline, with my private code?** Yes. PREZ makes no network requests.
 

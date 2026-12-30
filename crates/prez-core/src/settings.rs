@@ -30,6 +30,11 @@ pub fn user_home() -> PathBuf {
     PathBuf::from(std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).unwrap_or_default())
 }
 
+/// Claude Code's configuration folder: `CLAUDE_CONFIG_DIR`, or `~/.claude`.
+pub fn claude_dir() -> PathBuf {
+    std::env::var_os("CLAUDE_CONFIG_DIR").filter(|d| !d.is_empty()).map(PathBuf::from).unwrap_or_else(|| user_home().join(".claude"))
+}
+
 /// Compression levels. Every level keeps the lossless cleanup; higher levels
 /// give each command's output a smaller token budget.
 pub const LEVELS: &[Level] = &[

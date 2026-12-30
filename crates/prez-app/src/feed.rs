@@ -5,10 +5,11 @@
 
 //! Live data for the window.
 //!
-//! Two sources, both followed like `tail -f`:
+//! Three sources, all followed like `tail -f`:
 //! - prez's own `stats.jsonl`: every compression (before/after tokens, stages).
 //! - Claude Code's session logs (`~/.claude/projects/**/*.jsonl`): the real
 //!   token usage of every model response (input, output, cache read/write).
+//! - prez's `accounts.jsonl`: which account each Claude session uses.
 //!
 //! Everything is read-only and local.
 
@@ -25,7 +26,9 @@ const HISTORY: Duration = Duration::from_secs(31 * 24 * 3600);
 /// Read at most this much of the end of one log at start.
 const MAX_INITIAL_BYTES: u64 = 48 * 1024 * 1024;
 
-pub use prez_core::settings::{home as prez_home, user_home};
+use prez_core::account;
+use prez_core::settings::claude_dir;
+pub use prez_core::settings::home as prez_home;
 
 /// Follows one append-only file.
 struct Tail {
@@ -80,8 +83,16 @@ impl Tail {
 
 pub struct Feed {
     stats: Tail,
-    projects_dir: PathBuf,
-    logs: HashMap<PathBuf, Tail>,
+    accounts: Tail,
+    /// Folders with Claude logs: the usual ones, then those of other `CLAUDE_CONFIG_DIR`s noted by the hook.
+    dirs: Vec<PathBuf>,
+    usual: usize,
+    /// Folders scanned before; the first scan of a folder leaves out old logs.
+    scanned: std::collections::HashSet<PathBuf>,
+    /// When the file with the signed-in Claude account last changed.
+    login_changed: Option<SystemTime>,
+    /// Each log, and whether it is in a usual folder.
+    logs: HashMap<PathBuf, (Tail, bool)>,
     /// Logs left out at start because they were old; never read later either.
     skipped: std::collections::HashSet<PathBuf>,
     seen: HashMap<String, [u64; 4]>,
@@ -91,9 +102,14 @@ pub struct Feed {
 
 impl Feed {
     pub fn new() -> Self {
+        let dirs = account::usual_projects();
         Self {
+            accounts: Tail::new(account::notes_path(), 0),
+            usual: dirs.len(),
+            dirs,
+            scanned: Default::default(),
+            login_changed: None,
             stats: Tail::new(prez_home().join("stats.jsonl"), 0),
-            projects_dir: user_home().join(".claude").join("projects"),
             logs: HashMap::new(),
             skipped: Default::default(),
             seen: HashMap::new(),
@@ -109,19 +125,29 @@ impl Feed {
         let stage = self.stage;
         self.stage = (stage + 1).min(2);
         let prez: Vec<Value> = self.stats.lines().iter().filter_map(|l| serde_json::from_str(l).ok()).collect();
+        self.watch_login();
+        let accounts: Vec<Value> = self.accounts.lines().iter().filter_map(|l| serde_json::from_str(l).ok()).collect();
+        for dir in accounts.iter().filter_map(|a| a["dir"].as_str()).map(PathBuf::from) {
+            if !self.dirs.contains(&dir) {
+                self.dirs.push(dir);
+            }
+        }
         if stage == 0 {
-            return Some(json!({"type": "init", "now": now_ms(), "prez": prez, "claude": [], "claude_loaded": false}));
+            return Some(json!({"type": "init", "now": now_ms(), "prez": prez, "accounts": accounts, "claude": [], "claude_loaded": false}));
         }
         let first = stage == 1;
 
         if first || self.last_scan.elapsed() > Duration::from_secs(1) {
-            self.scan_logs(first);
+            self.scan_logs();
             self.last_scan = Instant::now();
         }
         let mut claude = Vec::new();
-        for tail in self.logs.values_mut() {
+        for (tail, usual) in self.logs.values_mut() {
             for line in tail.lines() {
-                if let Some(u) = parse_usage(&line) {
+                if let Some(mut u) = parse_usage(&line) {
+                    if !*usual {
+                        u["x"] = json!(1); // the login in ~/.claude.json says nothing about this one
+                    }
                     claude.push(u);
                 }
             }
@@ -137,7 +163,7 @@ impl Feed {
             }
         }
 
-        if !first && prez.is_empty() && fresh.is_empty() {
+        if !first && prez.is_empty() && accounts.is_empty() && fresh.is_empty() {
             return None;
         }
         Some(json!({
@@ -145,13 +171,30 @@ impl Feed {
             "claude_loaded": true,
             "now": now_ms(),
             "prez": prez,
+            "accounts": accounts,
             "claude": fresh.into_values().collect::<Vec<_>>(),
         }))
     }
 
-    fn scan_logs(&mut self, first: bool) {
+    /// Note the signed-in Claude account at start and whenever it changes.
+    fn watch_login(&mut self) {
+        let changed = fs::metadata(account::claude_json()).and_then(|m| m.modified()).ok();
+        if changed.is_some() && changed != self.login_changed {
+            self.login_changed = changed;
+            account::note("", &account::claude_login(), None);
+        }
+    }
+
+    fn scan_logs(&mut self) {
+        for (i, dir) in self.dirs.clone().into_iter().enumerate() {
+            let first = self.scanned.insert(dir.clone());
+            self.scan_dir(&dir, first, i < self.usual);
+        }
+    }
+
+    fn scan_dir(&mut self, dir: &Path, first: bool, usual: bool) {
         let mut files = Vec::new();
-        walk(&self.projects_dir, &mut files, 0);
+        walk(dir, &mut files, 0);
         let cutoff = SystemTime::now() - HISTORY;
         for path in files {
             if self.logs.contains_key(&path) || self.skipped.contains(&path) {
@@ -166,7 +209,7 @@ impl Feed {
                 continue;
             }
             let start = if first { meta.len().saturating_sub(MAX_INITIAL_BYTES) } else { 0 };
-            self.logs.insert(path.clone(), Tail::new(path, start));
+            self.logs.insert(path.clone(), (Tail::new(path, start), usual));
         }
     }
 }
@@ -212,6 +255,7 @@ fn parse_usage(line: &str) -> Option<Value> {
         "i": id,
         "t": t,
         "m": model,
+        "n": v.get("sessionId").and_then(Value::as_str).unwrap_or(""),
         "p": v.get("cwd").and_then(Value::as_str).unwrap_or(""),
         "s": v.get("isSidechain").and_then(Value::as_bool).unwrap_or(false),
         // Reasoning effort of that turn ("low", "medium", "high", …), when the log has it.
@@ -253,7 +297,7 @@ pub fn now_ms() -> u64 {
 
 /// Whether the prez PostToolUse hook is in the user's Claude Code settings.
 pub fn hook_installed() -> bool {
-    fs::read_to_string(user_home().join(".claude").join("settings.json")).is_ok_and(|s| has_hook(&s))
+    fs::read_to_string(claude_dir().join("settings.json")).is_ok_and(|s| has_hook(&s))
 }
 
 /// Every form `prez init` has written: quoted, plain, and with separate `args`.

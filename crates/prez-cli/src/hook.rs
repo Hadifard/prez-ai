@@ -59,8 +59,16 @@ fn repeat(input: &Value, key_parts: &[&str], full: &str, before: usize, what: &s
 
 pub fn post() {
     let Some(input) = read_stdin_json() else { return };
+    note_account(&input);
     if let Some(out) = post_response(&input, &self_invocation(&input)) {
         println!("{out}");
+    }
+}
+
+/// Which account this Claude Code session uses, for the LLM rows of the event log.
+fn note_account(input: &Value) {
+    if let Some(session) = input.get("session_id").and_then(Value::as_str) {
+        prez_core::account::note(session, &prez_core::account::current("claude"), input.get("transcript_path").and_then(Value::as_str));
     }
 }
 
@@ -68,8 +76,11 @@ pub fn post() {
 /// Scheduler, not as our child: processes started from inside Claude live in
 /// its job object and would be closed together with Claude.
 pub fn session() {
-    let mut sink = String::new();
-    let _ = std::io::stdin().read_to_string(&mut sink);
+    // Codex and Copilot start sessions through this hook too; only Claude Code's logs need the note.
+    let claude = |i: &Value| i.get("transcript_path").and_then(Value::as_str).and_then(prez_core::account::projects_dir).is_some();
+    if let Some(input) = read_stdin_json().filter(claude) {
+        note_account(&input);
+    }
     let addr = std::net::SocketAddr::from(([127, 0, 0, 1], 47815));
     if std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(300)).is_ok() {
         return;
