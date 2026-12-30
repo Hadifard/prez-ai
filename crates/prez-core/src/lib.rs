@@ -22,6 +22,7 @@ pub mod budget;
 pub mod collapse;
 pub mod filters;
 pub mod settings;
+pub mod account;
 pub mod signal;
 pub mod stack;
 pub mod tokens;

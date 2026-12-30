@@ -2,6 +2,18 @@
 
 PREZ by Hadi Sarhangi Fard · https://github.com/Hadifard/prez-ai
 
+## 0.2.7 (2026-12-30)
+
+- **Event log: a new ACCOUNT column.** It shows the number and name of the account behind each output and each Claude
+  reply, for Claude Code, Codex and Copilot CLI. Switching accounts shows from the next command on. Records from before
+  this version show `—`.
+- **Sorting.** Click any column title of the event log to sort by it, and again to reverse. *By command* and *By stage*
+  sort by tokens or by name.
+- Accounts kept in separate folders with `CLAUDE_CONFIG_DIR`: `prez init` now installs into that folder, and the dashboard
+  also follows the Claude logs there.
+- A new check, `crates/prez-app/ui/check_log.py`, reads accounts and sorting back from the event log. It runs on every push
+  and before every release.
+
 ## 0.2.6 (2026-12-25)
 
 - **Windows without Git for Windows: PREZ did nothing in Claude Code.** There, Claude Code runs hooks in PowerShell,

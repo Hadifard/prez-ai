@@ -50,6 +50,9 @@ pub struct Record {
     /// The agent whose tool produced the output, when not Claude Code ("codex", "copilot", "antigravity").
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub agent: String,
+    /// The account the agent was signed in with (e-mail, login, "API key …1a2b"), when known.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub account: String,
     /// Tokens saved per compression stage.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub stages: BTreeMap<String, usize>,
@@ -80,6 +83,7 @@ pub fn record_as(agent: &str, cmd: &str, before: usize, after: usize, extra: Ext
         source: extra.source.to_string(),
         project: extra.project.to_string(),
         agent: agent.to_string(),
+        account: account_of(agent, extra.source),
         stages,
     };
     let dir = home();
@@ -92,6 +96,14 @@ pub fn record_as(agent: &str, cmd: &str, before: usize, after: usize, extra: Ext
     ) {
         let _ = writeln!(f, "{line}");
     }
+}
+
+/// `prez run` and `prez compress` can be called by any agent or by hand; only Claude Code marks its commands.
+fn account_of(agent: &str, source: &str) -> String {
+    if agent.is_empty() && matches!(source, "run" | "compress") && std::env::var_os("CLAUDECODE").is_none() {
+        return String::new();
+    }
+    prez_core::account::current(agent).name
 }
 
 pub fn records() -> Vec<Record> {

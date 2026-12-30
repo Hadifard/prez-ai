@@ -26,8 +26,7 @@ pub fn default_settings_path(project: bool) -> PathBuf {
     if project {
         return PathBuf::from(".claude").join("settings.local.json");
     }
-    let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).unwrap_or_default();
-    PathBuf::from(home).join(".claude").join("settings.json")
+    prez_core::settings::claude_dir().join("settings.json")
 }
 
 pub fn run(opts: &InitOptions) -> Result<String, String> {
