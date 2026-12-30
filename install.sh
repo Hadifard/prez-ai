@@ -48,5 +48,5 @@ case ":$PATH:" in
      echo "Add $bin to your PATH, e.g.:  echo 'export PATH=\"$bin:\$PATH\"' >> ~/.profile" ;;
 esac
 echo
-echo "Done. Restart Claude Code. Other agents: run 'prez init --agent codex|gemini|cursor|copilot|windsurf' in your project."
+echo "Done. Restart Claude Code. Codex, Copilot CLI and Antigravity are set up too if found. Others: 'prez init --agent cursor|windsurf' in your project."
 echo "Docs: https://github.com/$REPO"

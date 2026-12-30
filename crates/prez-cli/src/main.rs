@@ -146,10 +146,14 @@ fn main() -> ExitCode {
         }
         Cmd::Init { project, settings, rewrite, uninstall, .. } => {
             prez_core::settings::migrate_legacy();
+            let everywhere = !project && settings.is_none() && !uninstall;
             let settings = settings.unwrap_or_else(|| init::default_settings_path(project));
             match init::run(&init::InitOptions { settings, rewrite, uninstall }) {
                 Ok(report) => {
                     println!("{report}");
+                    if everywhere {
+                        hosts::install_found(hosts::HOSTS).iter().for_each(|r| println!("\n{r}"));
+                    }
                     ExitCode::SUCCESS
                 }
                 Err(e) => fail(&e),

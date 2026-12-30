@@ -124,7 +124,7 @@ impl Feed {
     pub fn poll(&mut self) -> Option<Value> {
         let stage = self.stage;
         self.stage = (stage + 1).min(2);
-        let prez: Vec<Value> = self.stats.lines().iter().filter_map(|l| serde_json::from_str(l).ok()).collect();
+        let prez: Vec<Value> = self.stats.lines().iter().flat_map(|l| events(l)).collect();
         self.watch_login();
         let accounts: Vec<Value> = self.accounts.lines().iter().filter_map(|l| serde_json::from_str(l).ok()).collect();
         for dir in accounts.iter().filter_map(|a| a["dir"].as_str()).map(PathBuf::from) {
@@ -212,6 +212,12 @@ impl Feed {
             self.logs.insert(path.clone(), (Tail::new(path, start), usual));
         }
     }
+}
+
+/// The events in one line. Before 0.2.8 two hooks writing at the same moment
+/// could put two events on one line.
+fn events(line: &str) -> Vec<Value> {
+    serde_json::Deserializer::from_str(line).into_iter().map_while(Result::ok).collect()
 }
 
 fn walk(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
@@ -322,6 +328,37 @@ mod tests {
         assert!(with(json!({"command": "C:/Users/a b/.prez/bin/prez.exe", "args": ["hook", "post"]})));
         assert!(!with(json!({"command": "rtk hook claude"})));
         assert!(!has_hook("{}") && !has_hook(""));
+    }
+
+    #[test]
+    fn accounts_and_the_logs_of_a_second_claude_folder() {
+        let dir = std::env::temp_dir().join(format!("prez-feed-{}", std::process::id()));
+        let (home, second) = (dir.join("prez"), dir.join("claude-work").join("projects"));
+        fs::create_dir_all(&home).unwrap();
+        fs::create_dir_all(second.join("p")).unwrap();
+        std::env::set_var("PREZ_HOME", &home);
+        std::env::set_var("CLAUDE_CONFIG_DIR", dir.join("none")); // not the real login of this PC
+        let mut feed = Feed::new();
+        feed.dirs = vec![dir.join("none")]; // nor its real logs
+        feed.usual = 1;
+        let note = json!({"ts_ms": 1, "agent": "claude", "session": "s1", "account": "sara@example.com", "id": "u/o", "dir": second});
+        fs::write(home.join("accounts.jsonl"), format!("{note}\n")).unwrap();
+        fs::write(home.join("stats.jsonl"), "{\"ts\":1,\"cmd\":\"ls\",\"before\":9,\"after\":1,\"account\":\"sara@example.com\"}\n").unwrap();
+        fs::write(second.join("p").join("1.jsonl"), "{\"type\":\"assistant\",\"sessionId\":\"s1\",\"message\":{\"id\":\"m\",\"model\":\"claude-x\",\"usage\":{\"input_tokens\":2}}}\n").unwrap();
+        let start = feed.poll().unwrap();
+        assert_eq!((&start["accounts"][0]["account"], &start["prez"][0]["account"]), (&json!("sara@example.com"), &json!("sara@example.com")));
+        let usage = feed.poll().unwrap();
+        assert_eq!(usage["claude"][0]["n"], "s1", "the second folder's logs are read");
+        fs::write(home.join("accounts.jsonl"), format!("{note}\n{note}\n")).unwrap();
+        assert_eq!(feed.poll().unwrap()["accounts"].as_array().unwrap().len(), 1, "a new account alone reaches the page");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn two_events_on_one_line() {
+        assert_eq!(events(r#"{"ts":1}{"ts":2}"#), [json!({"ts": 1}), json!({"ts": 2})]);
+        assert_eq!(events(r#"{"ts":1}"#).len(), 1);
+        assert!(events("").is_empty() && events("{\"ts\"").is_empty());
     }
 
     #[test]

@@ -65,6 +65,11 @@ def main():
         head("t")
         check("LLM rows: session account, login, unknown", list(zip(col(4), col(3))),
               [("6", "—"), ("4", "1 hadi"), ("3", "2 work (Acme)"), ("5", "2 work (Acme)"), ("2", "1 hadi"), ("1", "—")])
+        page.evaluate("""() => { const n = Date.now(), one = (s, cmd, after, account, agent) => ({ts_ms: n - s * 1000, cmd, before: 1000, after, source: 'hook', account, agent});
+          prez.ingest({type: 'delta', claude_loaded: true, accounts: [{ts_ms: n - 9000, agent: 'claude', session: 'a', account: 'hadi@example.com'}, {ts_ms: n - 9000, agent: 'claude', session: 'b', account: 'third@example.com'}],
+            prez: [one(-1, 'for hadi', 100, 'hadi@example.com'), one(-2, 'for third', 600, 'third@example.com'), one(-3, 'for codex', 10, 'hadi@example.com', 'codex')],
+            claude: ['b', 'a'].map((s, i) => ({i: 'save-' + s, t: n + 4000 + i, m: 'claude-opus-5-5', p: '', s: false, e: '', n: s, a: 600, o: 1, r: 0, w: 0}))}); }""")
+        check("each request counts the savings of its own account", list(zip(col(3), col(6)))[:2], [("1 hadi", "−76%"), ("4 third", "−70%")])  # 900 + 1,000 (git diff) and 400 + 970 (new one) waiting, 600 sent
         page.click("#s-cmd [data-s=n]")
         page.wait_for_timeout(1500)
         names = page.evaluate("() => [...document.querySelectorAll('#b-cmd .top span:first-child')].map(x => x.textContent)")

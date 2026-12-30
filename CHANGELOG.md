@@ -2,7 +2,16 @@
 
 PREZ by Hadi Sarhangi Fard · https://github.com/Hadifard/prez-ai
 
-## 0.2.7 (2026-12-30)
+## 0.2.8 (2026-12-30)
+
+- **Setup connects OpenAI Codex, GitHub Copilot CLI and Google Antigravity by itself** if they are on the computer. Until
+  now only Claude Code was set up, and the others needed a command.
+- **Fixed: events of parallel sessions could be lost.** Two hooks writing at the same moment could put two events on one
+  line, and neither was counted. Such lines from before are now read too.
+- The share PREZ saved for an LLM request no longer counts output shortened for another account or another agent.
+- Event log: it keeps the last PREZ rows and the last LLM rows separately, so that one does not push the other out.
+
+## 0.2.7 (2026-12-30, not published on its own: part of 0.2.8)
 
 - **Event log: a new ACCOUNT column.** It shows the number and name of the account behind each output and each Claude
   reply, for Claude Code, Codex and Copilot CLI. Switching accounts shows from the next command on. Records from before

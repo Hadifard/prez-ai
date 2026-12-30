@@ -260,6 +260,35 @@ fn load(path: &Path) -> Result<Value, String> {
     }
 }
 
+/// Set up those of these agents that are on this PC and not set up yet, as part
+/// of a plain `prez init`: whoever uses Codex must not have to know a command.
+pub fn install_found(agents: &[(&str, &str)]) -> Vec<String> {
+    let mut report = Vec::new();
+    for (agent, name) in agents {
+        let path = config_path(agent);
+        let present = match *agent {
+            "copilot" => path.parent().and_then(Path::parent).is_some_and(Path::exists),
+            _ => path.parent().is_some_and(Path::exists),
+        };
+        if !present || is_set_up(agent, &path) {
+            continue;
+        }
+        match install(agent, false) {
+            Ok(r) => report.push(r),
+            // Another agent's file that cannot be read must not stop the setup.
+            Err(e) => report.push(format!("{name}: not set up ({e})")),
+        }
+    }
+    report
+}
+
+/// Whether this very program is already in the agent's hook file. An unchanged
+/// file spares the user another question by the agent (Codex: "trust this hook?").
+fn is_set_up(agent: &str, path: &Path) -> bool {
+    let exe = store::home().join("bin").join(if cfg!(windows) { "prez.exe" } else { "prez" }).to_string_lossy().replace('\\', "/");
+    fs::read_to_string(path).is_ok_and(|s| s.contains(&exe) && s.contains(&format!(" hook {agent}")))
+}
+
 /// `prez init --agent codex|copilot|antigravity [--uninstall]`.
 pub fn install(agent: &str, uninstall: bool) -> Result<String, String> {
     let path = config_path(agent);
@@ -405,6 +434,29 @@ mod tests {
         let v = json!({"toolName": "bash", "toolArgs": {"command": "sed -n 1,120p a.py"},
             "toolResult": {"resultType": "success", "textResultForLlm": code}});
         assert!(copilot(&v, "prez").is_none(), "short file content passes unchanged");
+    }
+
+    #[test]
+    fn found_agents_are_set_up_once() {
+        home();
+        let dir = std::env::temp_dir().join(format!("prez-codex-{}", std::process::id()));
+        std::env::set_var("CODEX_HOME", &dir);
+        std::env::set_var("COPILOT_HOME", dir.join("no-copilot"));
+        // Only the agents whose folders are redirected above: never the real ones of this PC.
+        let found = || install_found(&HOSTS[..2]);
+        assert_eq!(found().len(), 0, "neither agent is on this PC");
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("hooks.json");
+        fs::write(&file, r#"{"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "rtk hook codex"}]}]}}"#).unwrap();
+        assert_eq!(found().len(), 1);
+        let first = fs::read_to_string(&file).unwrap();
+        assert!(first.contains("rtk hook codex") && first.contains(" hook codex\""));
+        assert_eq!(found().len(), 0, "already set up");
+        assert_eq!(fs::read_to_string(&file).unwrap(), first);
+        fs::write(&file, "not json").unwrap();
+        assert!(found().iter().any(|l| l.contains("not set up")));
+        assert_eq!(fs::read_to_string(&file).unwrap(), "not json", "a file we cannot read is left alone");
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]

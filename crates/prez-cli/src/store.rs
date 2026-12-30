@@ -94,7 +94,9 @@ pub fn record_as(agent: &str, cmd: &str, before: usize, after: usize, extra: Ext
         OpenOptions::new().create(true).append(true).open(dir.join("stats.jsonl")),
         serde_json::to_string(&rec),
     ) {
-        let _ = writeln!(f, "{line}");
+        // Line and line end go out in a single write: hooks of parallel sessions append at the same
+        // moment, and two writes let their lines run into each other.
+        let _ = f.write_all(format!("{line}\n").as_bytes());
     }
 }
 
@@ -113,7 +115,8 @@ pub fn records() -> Vec<Record> {
     BufReader::new(f)
         .lines()
         .map_while(Result::ok)
-        .filter_map(|l| serde_json::from_str(&l).ok())
+        // Before 0.2.8 two events could end up on one line.
+        .flat_map(|l| serde_json::Deserializer::from_str(&l).into_iter().map_while(Result::ok).collect::<Vec<_>>())
         .collect()
 }
 

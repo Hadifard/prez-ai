@@ -29,7 +29,8 @@
 | Fedora / RHEL / openSUSE | ⬇ [**prez-0.2.6-1.x86_64.rpm**](https://github.com/Hadifard/prez-ai/releases/download/v0.2.6/prez-0.2.6-1.x86_64.rpm)<br>⬇ [**prez-0.2.6-1.aarch64.rpm**](https://github.com/Hadifard/prez-ai/releases/download/v0.2.6/prez-0.2.6-1.aarch64.rpm) (ARM) | `sudo dnf install ./prez-0.2.6-1.x86_64.rpm`, then `prez init` |
 
 **Then close Claude Code completely and open it again.** That is all: PREZ now works by itself. You do not need Git, a
-GitHub account or administrator rights on Windows.
+GitHub account or administrator rights on Windows. Setup also connects OpenAI Codex, GitHub Copilot CLI and Google
+Antigravity if they are on your computer; restart them too. Codex asks you once to trust the new hook (type `/hooks`).
 
 **Where the files are**
 
@@ -98,7 +99,7 @@ Windows and whenever an AI agent opens. Not sure which Windows you have? *Settin
 </p>
 
 <p align="center">
-  <img src="docs/img/dashboard.png?v=0.2.6" alt="PREZ dashboard: savings rooms, process view, event log with agent, model and effort" width="900">
+  <img src="docs/img/dashboard.png?v=0.2.8" alt="PREZ dashboard: savings rooms, process view, event log with agent, model, effort and account" width="900">
 </p>
 
 **More:** [What it does](#what-it-does) · [How much it saves](#how-much-it-saves) · [Agents](#works-with-your-agent) ·
@@ -199,10 +200,10 @@ Only totals are published, no commands or content ([bench/real-usage.json](bench
 
 | Agent / model | How PREZ plugs in | Setup |
 |---|---|---|
-| **Claude Code** | Hook replaces tool output transparently | done by the installer (`prez init`) |
-| **OpenAI Codex** (CLI and the Codex app) | `PostToolUse` hook: the compressed output is sent back in place of the original | `prez init --agent codex` |
-| **GitHub Copilot CLI** | `postToolUse` hook, `modifiedResult` | `prez init --agent copilot` |
-| **Google Antigravity** (successor of Gemini CLI) | `PostToolUse` hook, `overwriteResult` | `prez init --agent antigravity` (or `gemini`) |
+| **Claude Code** | Hook replaces tool output transparently | done by the installer |
+| **OpenAI Codex** (CLI and the Codex app) | `PostToolUse` hook: the compressed output is sent back in place of the original | done by the installer; Codex asks you to trust the hook once (`/hooks`) |
+| **GitHub Copilot CLI** | `postToolUse` hook, `modifiedResult` | done by the installer |
+| **Google Antigravity** (successor of Gemini CLI) | `PostToolUse` hook, `overwriteResult` | done by the installer |
 | **Cursor** | Rule in `.cursor/rules/prez.mdc` | `prez init --agent cursor` |
 | **GitHub Copilot in VS Code** (agent mode) | `.github/copilot-instructions.md` | `prez init --agent copilot-vscode` |
 | **Gemini CLI** (older) | Instructions in `GEMINI.md` | `prez init --agent gemini-md` |
@@ -211,11 +212,11 @@ Only totals are published, no commands or content ([bench/real-usage.json](bench
 | **Any chat**: ChatGPT, Gemini, Claude.ai, DeepSeek… | Compress logs before you paste them | `prez compress build.log` |
 | Any script or tool | Pipe or wrap | `cmd \| prez compress` · `prez run -- cmd` |
 
-For **Codex, Copilot CLI and Antigravity**, `prez init --agent …` adds PREZ to that agent's user-level
+For **Codex, Copilot CLI and Antigravity**, the installer adds PREZ to that agent's user-level
 hook file (`~/.codex/hooks.json`, `~/.copilot/hooks/prez.json`, `~/.gemini/config/hooks.json`) and keeps
 any other hooks in it. The command itself always runs unchanged; only the output the model reads is
-compressed, so approvals and sandbox rules are not affected. Codex asks you to trust a new hook once
-(`/hooks`). The dashboard opens by itself when Claude, Codex, the ChatGPT app, Copilot CLI or
+compressed, so approvals and sandbox rules are not affected. Installed one of them after PREZ? Run `prez init` once
+more, or `prez init --agent codex` (`copilot`, `antigravity`) for just one. The dashboard opens by itself when Claude, Codex, the ChatGPT app, Copilot CLI or
 Antigravity starts, and the event log shows which agent and which model (with its effort) each row came from.
 
 For the other agents, run `prez init --agent …` in your project folder. It adds a short, clearly marked
@@ -305,7 +306,7 @@ anywhere and it comes back there, or drag an edge or a corner to make it up to t
 | `prez show <id>` | Print the full text behind a shortened output |
 | `prez count [file]` | Estimate tokens in a file or stdin |
 | `prez gain` | Tokens saved so far, by command |
-| `prez init` | Install the Claude Code hooks (`--project` for this project only) |
+| `prez init` | Set up Claude Code, and Codex, Copilot CLI and Antigravity if found (`--project`: Claude Code in this project only) |
 | `prez init --agent <name>` | Set up codex, copilot, antigravity (gemini), cursor, windsurf, copilot-vscode, gemini-md or agents |
 | `prez init --uninstall` | Remove the hooks (with `--agent`, remove the instruction block) |
 
@@ -352,11 +353,12 @@ rest is the cap on very long outputs.
 sign-in shows from the next command on, also when two sessions use different accounts. If you keep accounts in separate
 folders with `CLAUDE_CONFIG_DIR`, run `prez init` once with that variable set for each folder. PREZ reads only the account's
 name from the agent's own files, keeps it in `~/.prez`, and never stores a password or token. It shows `—` when the agent
-does not say who is signed in: records from before 0.2.7, Antigravity, and Codex set to keep its login in the system's
+does not say who is signed in: records from before 0.2.8, Antigravity, and Codex set to keep its login in the system's
 credential store. Codex sessions that are open side by side in one Codex folder all show the latest sign-in.
 
 **Terminal, app or browser?** PREZ works wherever the agent runs commands on your own computer: Claude Code in the terminal,
-in an editor or in the Claude app's Code tab, and the Codex CLI and app, however you signed in. Chats on claude.ai and
+in an editor or in the Claude app's Code tab, and the Codex CLI and app, however you signed in. It also works when you
+control a session on your computer from your phone or a browser (Remote Control). Chats on claude.ai and
 chatgpt.com, and cloud sessions, run their commands on the provider's servers, where no program on your PC can reach them.
 
 **Does it work offline, with my private code?** Yes. PREZ makes no network requests.

@@ -749,21 +749,33 @@ function setLast(e) {
 // ---------------- log ----------------
 const LOG_MAX = 500, ROT_MS = 10000, ROT = ['c', 'l', 'all'];
 // What PREZ saved for an LLM request: the tool output it shortened after the previous reply, which this
-// request then carried. (Approximate when several agent sessions run at once.)
+// request then carried. (Approximate when several sessions of one account run at once.)
 let llmSavedKey = '', llmSavedMap = new Map();
 function llmSaved() {
-  const key = S.sqz.length + ':' + S.usage.size;
+  const key = S.sqz.length + ':' + S.usage.size + ':' + acc.ses.size;
   if (key === llmSavedKey) return llmSavedMap;
   const us = [...S.usage.values()].sort((a, b) => a.t - b.t), m = new Map();
-  let j = 0, prev = -Infinity;
+  const wait = new Map();  // account → tokens removed since that account's last request
+  let j = 0;
   for (const u of us) {
-    let v = 0;
-    while (j < S.sqz.length && S.sqz[j].t <= u.t) { const e = S.sqz[j++]; if (e.kind === 'c' && e.t > prev) v += Math.max(0, e.before - e.after); }
-    m.set(u.i, v); prev = u.t;
+    while (j < S.sqz.length && S.sqz[j].t <= u.t) {
+      const e = S.sqz[j++];  // these requests are Claude's: what other agents ran went elsewhere
+      if (e.kind === 'c' && !e.agent) wait.set(e.account, (wait.get(e.account) || 0) + Math.max(0, e.before - e.after));
+    }
+    let v = 0; const own = accountOf({kind: 'l', ...u});
+    for (const [name, n] of wait) if (!own || !name || name === own) { v += n; wait.delete(name); }
+    m.set(u.i, v);
   }
   llmSavedKey = key; llmSavedMap = m; return m;
 }
-function pushLog(e, live) { S.log.unshift({...e, isNew: live}); if (S.log.length > LOG_MAX) S.log.length = LOG_MAX; if (live) renderLog(); }
+function pushLog(e, live) {
+  S.log.unshift({...e, isNew: live});
+  if (!live) return;
+  // LOG_MAX rows of PREZ and as many of the LLM, so that one does not push the other out.
+  const same = x => (x.kind === 'l') === (e.kind === 'l');
+  if (S.log.filter(same).length > LOG_MAX) S.log.splice(S.log.findLastIndex(same), 1);
+  renderLog();
+}
 function logRow(e) {
   if (e.kind === 'l') {
     const inp = e.a + e.r + e.w;

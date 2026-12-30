@@ -57,6 +57,6 @@ if [ "${PREZ_NO_INIT:-0}" != "1" ]; then
 fi
 echo
 echo "Done. Restart Claude Code to use PREZ."
-echo "Other agents: prez init --agent codex | copilot | antigravity     Docs: https://github.com/Hadifard/prez-ai"
+echo "Codex, Copilot CLI and Antigravity are set up too if found.     Docs: https://github.com/Hadifard/prez-ai"
 exit 0
 __PREZ_PAYLOAD_BELOW__

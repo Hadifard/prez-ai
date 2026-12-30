@@ -13,7 +13,7 @@ Open ONE file, the one for your computer:
 
 Which Windows do I have?  Settings > System > About > "System type".
 "Windows protected your PC"?  The installer is not code-signed yet: click "More info" > "Run anyway".
-After installing, restart Claude Code. Windows: uninstall from Settings > Apps > PREZ.
+After installing, restart Claude Code (and Codex, Copilot CLI, Antigravity). Windows: uninstall from Settings > Apps > PREZ.
 The "other files" folder has portable zips and archives; SHA256SUMS.txt has the checksums.
 
 ----------------------------------------------------------------------------------------------
@@ -30,4 +30,4 @@ The "other files" folder has portable zips and archives; SHA256SUMS.txt has the 
 
 نوع ویندوز: Settings > System > About > System type
 اگر پیام «Windows protected your PC» آمد، روی More info و بعد Run anyway بزنید (فایل هنوز امضای دیجیتال ندارد).
-بعد از نصب، Claude Code را یک بار ببندید و دوباره باز کنید. حذف در ویندوز: Settings > Apps > PREZ
+بعد از نصب، Claude Code (و اگر دارید Codex) را یک بار ببندید و دوباره باز کنید. حذف در ویندوز: Settings > Apps > PREZ

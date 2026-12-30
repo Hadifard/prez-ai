@@ -11,7 +11,7 @@
 //! - writes the icon and adds "PREZ" shortcuts to the Desktop and Start menu,
 //! - registers PREZ to start in the background at sign-in (it then opens its
 //!   window whenever Claude starts),
-//! - installs the Claude Code hook (`prez init`),
+//! - installs the hooks of Claude Code and the other agents found (`prez init`),
 //! - removes what the old "sqz" name left behind (shortcuts, autostart),
 //! - registers PREZ in Settings → Apps, whose Uninstall runs `--uninstall`.
 //!
@@ -51,7 +51,9 @@ pub fn run(interactive: bool) {
             "Install PREZ {VERSION}?\n\n\
              PREZ saves tokens for AI coding agents: it shortens long command output before the model reads it.\n\n\
              It installs for your Windows user only (no administrator rights) to\n{}\n\
-             adds PREZ to the Start menu and the desktop, starts with Windows, and sets up Claude Code.",
+             adds PREZ to the Start menu and the desktop, and starts with Windows.\n\n\
+             It adds its hooks to the settings of Claude Code and, if they are on this PC, of OpenAI Codex, \
+             GitHub Copilot CLI and Google Antigravity.",
             home.join("bin").display()
         ))
     {
@@ -69,8 +71,8 @@ pub fn run(interactive: bool) {
             Ok(_) => info(&format!(
                 "PREZ {VERSION} is installed.\n\n\
                  The dashboard is starting now (PREZ icon in the notification area).\n\
-                 Restart Claude Code so it uses PREZ.\n\n\
-                 Other agents: open a new terminal and run\n    prez init --agent codex      (or copilot, antigravity)\n\n\
+                 Restart Claude Code, Codex, Copilot CLI or Antigravity so they use PREZ.\n\
+                 Codex asks you once to trust the new hook: type /hooks in it.\n\n\
                  Uninstall: Settings → Apps → PREZ.\n\nhttps://github.com/Hadifard/prez-ai"
             )),
             Err(e) => error(&format!("PREZ could not be installed:\n\n{e}\n\nDetails: {}", home.join("install.log").display())),
