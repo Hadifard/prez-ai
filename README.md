@@ -23,10 +23,10 @@
 | **Windows 10 / 11** (most PCs) | ⬇ [**PREZ-Setup-Windows-x64.exe**](https://github.com/Hadifard/prez-ai/releases/latest/download/PREZ-Setup-Windows-x64.exe) | open it → **Yes** |
 | Windows, 32-bit | ⬇ [**PREZ-Setup-Windows-x86.exe**](https://github.com/Hadifard/prez-ai/releases/latest/download/PREZ-Setup-Windows-x86.exe) | open it → **Yes** |
 | Windows on ARM (Snapdragon, Surface Pro X) | ⬇ [**PREZ-Setup-Windows-arm64.exe**](https://github.com/Hadifard/prez-ai/releases/latest/download/PREZ-Setup-Windows-arm64.exe) | open it → **Yes** |
-| **Mac** (Intel and Apple M1–M4) | ⬇ [**PREZ-0.2.6-macOS.pkg**](https://github.com/Hadifard/prez-ai/releases/download/v0.2.6/PREZ-0.2.6-macOS.pkg) | open it; if macOS blocks it: right-click → **Open** |
+| **Mac** (Intel and Apple M1–M4) | ⬇ [**PREZ-0.2.9-macOS.pkg**](https://github.com/Hadifard/prez-ai/releases/download/v0.2.9/PREZ-0.2.9-macOS.pkg) | open it; if macOS blocks it: right-click → **Open** |
 | **Linux**, any distribution | ⬇ [**PREZ-Installer-Linux.sh**](https://github.com/Hadifard/prez-ai/releases/latest/download/PREZ-Installer-Linux.sh) | in a terminal: `sh PREZ-Installer-Linux.sh` |
-| Ubuntu / Debian | ⬇ [**prez_0.2.6_amd64.deb**](https://github.com/Hadifard/prez-ai/releases/download/v0.2.6/prez_0.2.6_amd64.deb)<br>⬇ [**prez_0.2.6_arm64.deb**](https://github.com/Hadifard/prez-ai/releases/download/v0.2.6/prez_0.2.6_arm64.deb) (ARM) | `sudo apt install ./prez_0.2.6_amd64.deb`, then `prez init` |
-| Fedora / RHEL / openSUSE | ⬇ [**prez-0.2.6-1.x86_64.rpm**](https://github.com/Hadifard/prez-ai/releases/download/v0.2.6/prez-0.2.6-1.x86_64.rpm)<br>⬇ [**prez-0.2.6-1.aarch64.rpm**](https://github.com/Hadifard/prez-ai/releases/download/v0.2.6/prez-0.2.6-1.aarch64.rpm) (ARM) | `sudo dnf install ./prez-0.2.6-1.x86_64.rpm`, then `prez init` |
+| Ubuntu / Debian | ⬇ [**prez_0.2.9_amd64.deb**](https://github.com/Hadifard/prez-ai/releases/download/v0.2.9/prez_0.2.9_amd64.deb)<br>⬇ [**prez_0.2.9_arm64.deb**](https://github.com/Hadifard/prez-ai/releases/download/v0.2.9/prez_0.2.9_arm64.deb) (ARM) | `sudo apt install ./prez_0.2.9_amd64.deb`, then `prez init` |
+| Fedora / RHEL / openSUSE | ⬇ [**prez-0.2.9-1.x86_64.rpm**](https://github.com/Hadifard/prez-ai/releases/download/v0.2.9/prez-0.2.9-1.x86_64.rpm)<br>⬇ [**prez-0.2.9-1.aarch64.rpm**](https://github.com/Hadifard/prez-ai/releases/download/v0.2.9/prez-0.2.9-1.aarch64.rpm) (ARM) | `sudo dnf install ./prez-0.2.9-1.x86_64.rpm`, then `prez init` |
 
 **Then close Claude Code completely and open it again.** That is all: PREZ now works by itself. You do not need Git, a
 GitHub account or administrator rights on Windows. Setup also connects OpenAI Codex, GitHub Copilot CLI and Google
@@ -74,7 +74,7 @@ macOS and Linux:
 curl -fsSL https://raw.githubusercontent.com/Hadifard/prez-ai/main/install.sh | sh
 ```
 
-Check it with `prez --version` (`prez 0.2.6`) and see your savings with `prez gain`.
+Check it with `prez --version` (`prez 0.2.9`) and see your savings with `prez gain`.
 
 The [release page](https://github.com/Hadifard/prez-ai/releases/latest) also has portable zips for Windows,
 `PREZ-Installer-macOS.sh`, and `tar.gz` archives of the `prez` command for macOS and Linux.
