@@ -20,11 +20,11 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-/// Claude logs older than this are not loaded at start.
-/// How far back LLM usage is read (Claude Code keeps about 30 days of logs by default).
-const HISTORY: Duration = Duration::from_secs(31 * 24 * 3600);
-/// Read at most this much of the end of one log at start.
-const MAX_INITIAL_BYTES: u64 = 48 * 1024 * 1024;
+/// How far back LLM usage is read at start: the longest range of the page (Claude Code itself keeps
+/// about 30 days of logs by default).
+const HISTORY: Duration = Duration::from_secs(366 * 24 * 3600);
+/// At start the logs are read in parts of about this long, the newest first, so the page fills early.
+const LOAD_STEP: Duration = Duration::from_millis(1500);
 
 use prez_core::account;
 use prez_core::settings::claude_dir;
@@ -38,46 +38,51 @@ struct Tail {
 }
 
 impl Tail {
-    fn new(path: PathBuf, offset: u64) -> Self {
-        Self { path, offset, rest: Vec::new() }
+    fn new(path: PathBuf) -> Self {
+        Self { path, offset: 0, rest: Vec::new() }
     }
 
     /// New complete lines since the last call.
     fn lines(&mut self) -> Vec<String> {
-        let Ok(mut f) = File::open(&self.path) else { return Vec::new() };
-        let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+        let mut out = Vec::new();
+        self.each(|l| out.push(l.to_string()));
+        out
+    }
+
+    /// Calls `f` for each new complete line. Logs can have hundreds of MB, so
+    /// they are read piece by piece.
+    fn each(&mut self, mut f: impl FnMut(&str)) {
+        let Ok(mut file) = File::open(&self.path) else { return };
+        let len = file.metadata().map(|m| m.len()).unwrap_or(0);
         if len < self.offset {
             // Truncated or replaced: start over.
             self.offset = 0;
             self.rest.clear();
         }
-        if len == self.offset {
-            return Vec::new();
+        if len == self.offset || file.seek(SeekFrom::Start(self.offset)).is_err() {
+            return;
         }
-        let skip_partial_first = self.offset > 0 && self.rest.is_empty() && self.offset_is_mid_line(&mut f);
-        if f.seek(SeekFrom::Start(self.offset)).is_err() {
-            return Vec::new();
+        let mut piece = vec![0u8; (len - self.offset).min(1 << 20) as usize];
+        while self.offset < len {
+            let want = (len - self.offset).min(piece.len() as u64) as usize;
+            let n = match file.read(&mut piece[..want]) {
+                Ok(n) if n > 0 => n,
+                _ => return,
+            };
+            self.offset += n as u64;
+            let mut data = &piece[..n];
+            while let Some(end) = data.iter().position(|b| *b == b'\n') {
+                if self.rest.is_empty() {
+                    f(String::from_utf8_lossy(&data[..end]).trim_end());
+                } else {
+                    let mut line = std::mem::take(&mut self.rest);
+                    line.extend_from_slice(&data[..end]);
+                    f(String::from_utf8_lossy(&line).trim_end());
+                }
+                data = &data[end + 1..];
+            }
+            self.rest.extend_from_slice(data);
         }
-        let mut buf = Vec::with_capacity((len - self.offset) as usize);
-        if f.take(len - self.offset).read_to_end(&mut buf).is_err() {
-            return Vec::new();
-        }
-        self.offset += buf.len() as u64;
-        let mut data = std::mem::take(&mut self.rest);
-        data.extend_from_slice(&buf);
-        let mut parts: Vec<&[u8]> = data.split(|b| *b == b'\n').collect();
-        let last = parts.pop().unwrap_or(&[]);
-        self.rest = last.to_vec();
-        let mut out: Vec<String> = parts.into_iter().map(|p| String::from_utf8_lossy(p).trim_end().to_string()).collect();
-        if skip_partial_first && !out.is_empty() {
-            out.remove(0);
-        }
-        out
-    }
-
-    fn offset_is_mid_line(&self, f: &mut File) -> bool {
-        let mut b = [0u8; 1];
-        f.seek(SeekFrom::Start(self.offset - 1)).is_ok() && f.read_exact(&mut b).is_ok() && b[0] != b'\n'
     }
 }
 
@@ -95,6 +100,8 @@ pub struct Feed {
     logs: HashMap<PathBuf, (Tail, bool)>,
     /// Logs left out at start because they were old; never read later either.
     skipped: std::collections::HashSet<PathBuf>,
+    /// Logs still to be read at start, the newest last.
+    backlog: Vec<PathBuf>,
     seen: HashMap<String, [u64; 4]>,
     last_scan: Instant,
     stage: u8,
@@ -104,14 +111,15 @@ impl Feed {
     pub fn new() -> Self {
         let dirs = account::usual_projects();
         Self {
-            accounts: Tail::new(account::notes_path(), 0),
+            accounts: Tail::new(account::notes_path()),
             usual: dirs.len(),
             dirs,
             scanned: Default::default(),
             login_changed: None,
-            stats: Tail::new(prez_home().join("stats.jsonl"), 0),
+            stats: Tail::new(prez_home().join("stats.jsonl")),
             logs: HashMap::new(),
             skipped: Default::default(),
+            backlog: Vec::new(),
             seen: HashMap::new(),
             last_scan: Instant::now() - Duration::from_secs(60),
             stage: 0,
@@ -119,7 +127,7 @@ impl Feed {
     }
 
     /// Call 1: prez history (fast, so the window fills at once).
-    /// Call 2: Claude usage history (can take a few seconds).
+    /// Then: Claude usage history, in parts (all of it can take a while).
     /// Later calls: what is new. None when nothing changed.
     pub fn poll(&mut self) -> Option<Value> {
         let stage = self.stage;
@@ -137,20 +145,38 @@ impl Feed {
         }
         let first = stage == 1;
 
-        if first || self.last_scan.elapsed() > Duration::from_secs(1) {
+        if (first && self.backlog.is_empty()) || (!first && self.last_scan.elapsed() > Duration::from_secs(1)) {
             self.scan_logs();
             self.last_scan = Instant::now();
+            if first {
+                self.backlog = self.logs.keys().cloned().collect();
+                self.backlog.sort_by_cached_key(|p| fs::metadata(p).and_then(|m| m.modified()).ok());
+            }
         }
         let mut claude = Vec::new();
-        for (tail, usual) in self.logs.values_mut() {
-            for line in tail.lines() {
-                if let Some(mut u) = parse_usage(&line) {
+        let mut read = |(tail, usual): &mut (Tail, bool)| {
+            tail.each(|line| {
+                if let Some(mut u) = parse_usage(line) {
                     if !*usual {
                         u["x"] = json!(1); // the login in ~/.claude.json says nothing about this one
                     }
                     claude.push(u);
                 }
+            })
+        };
+        if first {
+            let start = Instant::now();
+            while let Some(path) = self.backlog.pop() {
+                self.logs.get_mut(&path).map(&mut read);
+                if start.elapsed() > LOAD_STEP {
+                    break;
+                }
             }
+            if !self.backlog.is_empty() {
+                self.stage = 1;
+            }
+        } else {
+            self.logs.values_mut().for_each(read);
         }
         // One response is logged on several lines; keep only real changes.
         let mut fresh: HashMap<String, Value> = HashMap::new();
@@ -168,7 +194,7 @@ impl Feed {
         }
         Some(json!({
             "type": if first { "init" } else { "delta" },
-            "claude_loaded": true,
+            "claude_loaded": self.backlog.is_empty(),
             "now": now_ms(),
             "prez": prez,
             "accounts": accounts,
@@ -208,8 +234,7 @@ impl Feed {
                 self.skipped.insert(path);
                 continue;
             }
-            let start = if first { meta.len().saturating_sub(MAX_INITIAL_BYTES) } else { 0 };
-            self.logs.insert(path.clone(), (Tail::new(path, start), usual));
+            self.logs.insert(path.clone(), (Tail::new(path), usual));
         }
     }
 }
@@ -352,6 +377,22 @@ mod tests {
         fs::write(home.join("accounts.jsonl"), format!("{note}\n{note}\n")).unwrap();
         assert_eq!(feed.poll().unwrap()["accounts"].as_array().unwrap().len(), 1, "a new account alone reaches the page");
         let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_log_is_read_whole_and_only_once() {
+        let path = std::env::temp_dir().join(format!("prez-tail-{}.jsonl", std::process::id()));
+        let long = "é".repeat(1_500_000); // 3 MB: longer than one piece
+        fs::write(&path, format!("first\r\n{long}\n\nlast\nunfin")).unwrap();
+        let mut tail = Tail::new(path.clone());
+        assert!(tail.lines() == ["first", &long, "", "last"], "a line that is still being written waits");
+        assert!(tail.lines().is_empty());
+        let mut f = fs::OpenOptions::new().append(true).open(&path).unwrap();
+        std::io::Write::write_all(&mut f, b"ished\nnext\n").unwrap();
+        assert_eq!(tail.lines(), ["unfinished", "next"]);
+        fs::write(&path, "new\n").unwrap();
+        assert_eq!(tail.lines(), ["new"], "a replaced file is read from its start");
+        let _ = fs::remove_file(path);
     }
 
     #[test]

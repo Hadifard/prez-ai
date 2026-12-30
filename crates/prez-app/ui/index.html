@@ -112,24 +112,28 @@ canvas{display:block}
 .bar i{display:block;height:100%;transition:width .8s;background:var(--saved)}
 
 /* main */
-.main{display:grid;grid-template-columns:minmax(0,1fr) clamp(470px,37vw,560px);gap:8px;min-height:0}
+.main{display:grid;grid-template-columns:minmax(0,1fr) clamp(500px,39vw,590px);gap:8px;min-height:0}
 .last{font-family:var(--mono);font-size:10px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:560px}
 .last b{color:var(--text);font-weight:400} .last .g{color:var(--saved)}
 .tabs{display:flex;gap:0;border:1px solid var(--line2);border-radius:3px;overflow:hidden}
 .tabs button{height:18px;padding:0 8px;font-size:9.5px;letter-spacing:.08em;color:var(--dim);border-right:1px solid var(--line2)}
 .tabs button:last-child{border-right:0}
+#range{margin:0 auto} #range+.r{margin-left:0}
 .tabs button.on{background:var(--panel2);color:var(--text);position:relative}
 .tabs button.on::after{content:'';position:absolute;left:0;bottom:0;height:2px;width:calc(var(--p,0) * 100%);background:var(--saved);opacity:.7;transition:width .25s linear}
 
 /* log */
 .log{overflow-y:auto;overflow-x:hidden;font-family:var(--mono);font-size:10.5px;scrollbar-width:thin;scrollbar-color:var(--line3) transparent}
 .log::-webkit-scrollbar{width:7px}.log::-webkit-scrollbar-thumb{background:var(--line3);border-radius:4px}
-.lrow{display:grid;grid-template-columns:54px 34px minmax(0,1fr) 84px 44px 42px 42px;gap:6px;align-items:center;height:21px;padding:0 10px;border-bottom:1px solid #151a20;color:var(--mid)}
+#lsize{position:relative} #lrows{position:absolute;left:0;right:0;top:0}
+/* --rn: row numbers, as wide as the last one; --tw: the time, or the date and time in ranges over 24h */
+.lrow{display:grid;grid-template-columns:var(--rn,15px) var(--tw,50px) 34px minmax(0,1fr) 78px 40px 38px 42px;gap:6px;align-items:center;height:21px;padding:0 10px;border-bottom:1px solid #151a20;color:var(--mid)}
 .lrow.h{color:var(--dim2);font-size:9px;letter-spacing:.1em;height:20px;background:var(--panel)}
 .lrow.h button{font:inherit;letter-spacing:inherit;color:inherit;text-align:left;white-space:nowrap;padding:0}
 .lrow.h button.n{text-align:right}
 .lrow.h button:hover{color:var(--text)}
 .lrow.h button.on{color:var(--saved)}
+.lrow .rn{text-align:right;color:var(--dim2)}
 .lrow .acc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mid)}
 .lrow .acc b{color:var(--text);font-weight:600}
 .lrow .acc.no{color:var(--dim2)}
@@ -266,10 +270,6 @@ html.mini #mini{display:flex;flex-direction:column;position:fixed;inset:0;isolat
     <a id="gh" title="Open on GitHub"><svg width="15" height="15" viewBox="0 0 16 16"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>github.com/Hadifard</a>
     <div class="spacer"></div>
     <div class="hook" id="hook"><i></i><span>Hook</span></div>
-    <div class="sep"></div>
-    <div class="tabs" id="range">
-      <button data-r="3600000">1h</button><button data-r="86400000" class="on">24h</button><button data-r="604800000">7d</button><button data-r="2592000000">1m</button><button data-r="31449600000">1y</button>
-    </div>
   </header>
 
   <section class="panel kpis">
@@ -368,9 +368,10 @@ html.mini #mini{display:flex;flex-direction:column;position:fixed;inset:0;isolat
     </div>
     <div class="panel">
       <div class="ph"><span class="t">Event log</span>
+        <div class="tabs" id="range"><button data-r="3600000">1h</button><button data-r="86400000" class="on">24h</button><button data-r="604800000">7d</button><button data-r="2592000000">1m</button><button data-r="31449600000">1y</button></div>
         <div class="r"><div class="tabs" id="ftabs"><button data-f="c" class="on">PREZ</button><button data-f="l">LLM</button><button data-f="all">ALL</button></div></div></div>
       <div class="lrow h" id="lhead"></div>
-      <div class="pb log" id="log"></div>
+      <div class="pb log" id="log"><div id="lsize"><div id="lrows"></div></div></div>
     </div>
   </section>
 
@@ -456,8 +457,9 @@ function fit(cv) {
 
 // ---------------- state ----------------
 const S = {
-  sqz: [], pass: [], usage: new Map(), cfg: null, sessionStart: Date.now(), opened: Date.now(),
-  range: 86400000, filter: 'c', log: [], A: null, dirty: true, visible: true, hidden: new Set(), sort: {k: 't', d: -1}, bars: {cmd: 'v', stage: 'v'}, claudeLoaded: false, last: null,
+  sqz: [], pass: [], usage: new Map(), us: [],  // us: the same LLM responses, oldest first
+  cfg: null, sessionStart: Date.now(), opened: Date.now(),
+  range: 86400000, filter: 'c', A: null, dirty: true, visible: true, hidden: new Set(), sort: {k: 't', d: -1}, bars: {cmd: 'v', stage: 'v'}, claudeLoaded: false, last: null,
 };
 
 window.prez = {
@@ -474,7 +476,7 @@ window.prez = {
     if (!on) $('#hk').onclick = () => send({t: 'install-hook'});
   },
   hookResult(ok) { toast(ok ? 'Hook installed. Restart your AI agent once.' : 'Could not install the hook (prez.exe not found).'); },
-  visible(v) { S.visible = v; if (v) { S.dirty = true; } },
+  visible(v) { S.visible = v; if (v) { S.dirty = true; if (table.stale) renderLog(); } },
   // The mini window follows the range chosen in the main one.
   range(r) { S.range = +r || S.range; document.querySelectorAll('.rl').forEach(x => x.textContent = RANGE_NAMES[S.range]); S.dirty = true; },
 };
@@ -524,23 +526,20 @@ function ingest(b) {
     const e = {kind: r.source === 'bypass' ? 'b' : 'c', t: r.ts_ms || r.ts * 1000, cmd: r.cmd || '?', before: r.before || 0, after: r.after || 0,
       project: r.project || '', stages: r.stages || {}, agent: r.agent || '', account: r.account || ''};
     S.sqz.push(e);
-    if (live) { flow.event(e); pushLog(e, true); if (e.kind === 'c') setLast(e); }
+    if (live) { e.newAt = Date.now(); flow.event(e); if (e.kind === 'c') setLast(e); }
   }
   for (const u of b.claude || []) {
-    const prev = S.usage.get(u.i); S.usage.set(u.i, u);
-    if (live && !prev && Date.now() - u.t < 600e3) { pushLog({kind: 'l', ...u}, true); flow.llm(); }
+    const prev = S.usage.get(u.i); if (prev) { Object.assign(prev, u); continue; }
+    u.kind = 'l'; S.usage.set(u.i, u); S.us.push(u);
+    if (live && Date.now() - u.t < 600e3) { u.newAt = Date.now(); flow.llm(); }
   }
-  if (live && (b.accounts || []).length) renderLog();
+  if ((b.claude || []).length) S.us.sort((a, b) => a.t - b.t);
   if (b.claude_loaded) S.claudeLoaded = true;
   if (!live) {
     S.sqz.sort((a, b) => a.t - b.t);
-    S.log = [];
-    const hist = S.sqz.slice(-LOG_MAX).concat([...S.usage.values()].sort((a, b) => b.t - a.t).slice(0, LOG_MAX).map(u => ({kind: 'l', ...u})));
-    hist.sort((a, b) => a.t - b.t).forEach(e => pushLog(e, false));
     const lc = S.sqz.filter(e => e.kind === 'c').pop(); if (lc) setLast(lc);
-    renderLog();
   }
-  S.dirty = true;
+  renderLog(); S.dirty = true;
 }
 
 // ---------------- controls ----------------
@@ -637,10 +636,10 @@ $('#range').onclick = e => { const b = e.target.closest('button'); if (!b) retur
   document.querySelectorAll('.rl').forEach(x => x.textContent = RANGE_NAMES[S.range]);
   // A new range shows its numbers at once, without the odometer roll.
   for (const k of ['k-now', 'k-av', 'k-use']) { delete shown[k]; delete goal[k]; }
-  S.A = aggregate(); drawKpis(S.A); S.dirty = true; send({t: 'range', v: S.range}); };
+  S.A = aggregate(); drawKpis(S.A); S.dirty = true; renderLog(true); send({t: 'range', v: S.range}); };
 function showTab(f) {
   S.filter = f; rot.t = 0; [...$('#ftabs').children].forEach(x => { x.classList.toggle('on', x.dataset.f === f); x.style.setProperty('--p', 0); });
-  $('#log').scrollTop = 0; renderLog();
+  renderLog(true);
 }
 const rot = {t: 0, hold: false};
 $('#ftabs').onclick = e => { const b = e.target.closest('button'); if (b) showTab(b.dataset.f); };
@@ -668,9 +667,14 @@ function modelName(m) {
   if (/^(gpt|o\d|codex)/.test(m)) return ['ChatGPT', m.replace(/^gpt-/, '').split('-').map(cap).join(' ')];
   return ['', m];
 }
+// The chosen range: N bars of `step` ms, the first one starting at `from`. The table shows the same span.
+function rangeWindow(now) {
+  const step = RANGE_STEP[S.range], N = Math.round(S.range / step);
+  const off = new Date(now).getTimezoneOffset() * 60e3, end = Math.floor((now - off) / step + 1) * step + off;
+  return {N, step, from: end - N * step};
+}
 function aggregate() {
-  const now = Date.now(), step = RANGE_STEP[S.range], N = Math.round(S.range / step);
-  const off = new Date(now).getTimezoneOffset() * 60e3, end = Math.floor((now - off) / step + 1) * step + off, from = end - N * step;
+  const now = Date.now(), {N, step, from} = rangeWindow(now);
   const A = {from, N, step, covC: 0, covP: 0, all: 0, allB: 0, sesB: 0, allN: 0, first: null, ses: 0, sesN: 0, rb: 0, ra: 0, rN: 0,
     nowB: 0, nowA: 0, nowN: 0, cmds: new Map(), stages: new Map(),
     bS: new Float64Array(N), bV: new Float64Array(N), u: {a: 0, o: 0, r: 0, w: 0}, fresh: 0, turns: 0,
@@ -749,50 +753,49 @@ function setLast(e) {
 }
 
 // ---------------- log ----------------
-const LOG_MAX = 500, ROT_MS = 10000, ROT = ['c', 'l', 'all'];
+const ROT_MS = 10000, ROT = ['c', 'l', 'all'];
 // What PREZ saved for an LLM request: the tool output it shortened after the previous reply, which this
 // request then carried. (Approximate when several sessions of one account run at once.)
 let llmSavedKey = '', llmSavedMap = new Map();
 function llmSaved() {
   const key = S.sqz.length + ':' + S.usage.size + ':' + acc.ses.size;
   if (key === llmSavedKey) return llmSavedMap;
-  const us = [...S.usage.values()].sort((a, b) => a.t - b.t), m = new Map();
+  const m = new Map();
   const wait = new Map();  // account → tokens removed since that account's last request
   let j = 0;
-  for (const u of us) {
+  for (const u of S.us) {
     while (j < S.sqz.length && S.sqz[j].t <= u.t) {
       const e = S.sqz[j++];  // these requests are Claude's: what other agents ran went elsewhere
       if (e.kind === 'c' && !e.agent) wait.set(e.account, (wait.get(e.account) || 0) + Math.max(0, e.before - e.after));
     }
-    let v = 0; const own = accountOf({kind: 'l', ...u});
+    let v = 0; const own = accountOf(u);
     for (const [name, n] of wait) if (!own || !name || name === own) { v += n; wait.delete(name); }
     m.set(u.i, v);
   }
   llmSavedKey = key; llmSavedMap = m; return m;
 }
-function pushLog(e, live) {
-  S.log.unshift({...e, isNew: live});
-  if (!live) return;
-  // LOG_MAX rows of PREZ and as many of the LLM, so that one does not push the other out.
-  const same = x => (x.kind === 'l') === (e.kind === 'l');
-  if (S.log.filter(same).length > LOG_MAX) S.log.splice(S.log.findLastIndex(same), 1);
-  renderLog();
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+// The first two cells of a row, its number and time, and its opening tag. A new row flashes once.
+function rowStart(e, no) {
+  const d = new Date(e.t), date = String(d.getDate()).padStart(2, '0') + ' ' + MONTHS[d.getMonth()], age = e.newAt ? Date.now() - e.newAt : 1e9;
+  return `<div class="lrow${age < 1600 ? ` new" style="animation-delay:-${age}ms` : ''}"><span class="rn">${no}</span>` +
+    `<span title="${date} ${d.getFullYear()} ${hms(e.t)}">${S.range > 86400000 ? date + ' ' + hm(e.t) : hms(e.t)}</span>`;
 }
-function logRow(e) {
+function logRow(e, no) {
   if (e.kind === 'l') {
     const inp = e.a + e.r + e.w;
-    return `<div class="lrow ${e.isNew ? 'new' : ''}"><span>${hms(e.t)}</span><span class="src l">LLM</span>
+    return `${rowStart(e, no)}<span class="src l">LLM</span>
       <span class="d" title="${esc(e.m || '')}${e.e ? ' · effort ' + esc(e.e) : ''}"><span class="t">${(([p, n]) => (p ? `<b class="prov">${p}</b> ` : '') + esc(n))(modelName(e.m))}</span>${e.e ? `<em class="eff">${esc(EFFORT[e.e] || e.e)}</em>` : ''}${e.s ? '<em>sub</em>' : ''}</span>${accCell(e)}<span class="n">${cmp(inp)}</span><span class="n">${cmp(e.o)}</span>${(v => v
         ? `<span class="n g" title="PREZ removed ${fmt(v)} tokens of tool output that this request carried: it was ${pct(v / (inp + v), 1)} smaller">−${pct(v / (inp + v), v / (inp + v) < .1 ? 1 : 0)}</span>`
         : `<span class="n" style="color:var(--dim2)" title="No tool output was shortened for this request">0%</span>`)(llmSaved().get(e.i) || 0)}</div>`;
   }
   const r = e.before ? (e.before - e.after) / e.before : 0, b = e.kind === 'b';
-  return `<div class="lrow ${e.isNew ? 'new' : ''}"><span>${hms(e.t)}</span><span class="src ${b ? 'b' : 'c'}">${b ? 'BYP' : 'PREZ'}</span>
+  return `${rowStart(e, no)}<span class="src ${b ? 'b' : 'c'}">${b ? 'BYP' : 'PREZ'}</span>
     <span class="d"><span class="t">${esc(e.cmd)}</span>${e.agent ? `<em class="eff">${esc(AGENT[e.agent] || e.agent)}</em>` : ''}</span>${accCell(e)}<span class="n">${cmp(e.before)}</span><span class="n">${cmp(e.after)}</span>
     <span class="n ${b ? '' : 'g'}">${b ? '0%' : '−' + pct(r, 0)}</span></div>`;
 }
 // Click a column title to sort by it, click again to reverse. Equal rows stay newest first.
-const COLS = [['t', 'TIME'], ['src', 'SRC'], ['cmd', 'COMMAND'], ['acc', 'ACCOUNT'], ['in', 'IN', 1], ['out', 'OUT', 1], ['sav', 'SAVED', 1]];
+const COLS = [['', '#', 1], ['t', 'TIME'], ['src', 'SRC'], ['cmd', 'COMMAND'], ['acc', 'ACCOUNT'], ['in', 'IN', 1], ['out', 'OUT', 1], ['sav', 'SAVED', 1]];
 const llm = e => e.kind === 'l', llmIn = e => e.a + e.r + e.w;
 const SORT = {
   t: e => e.t, src: e => llm(e) ? 'LLM' : e.kind === 'b' ? 'BYP' : 'PREZ',
@@ -806,27 +809,50 @@ function sortLog(list) {
 }
 function renderHead() {
   $('#lhead').innerHTML = COLS.map(([k, name, n]) => { const on = S.sort.k === k;
-    return `<button data-k="${k}" class="${n ? 'n' : ''}${on ? ' on' : ''}" title="Sort by ${name.toLowerCase()}">${name}${on ? (S.sort.d > 0 ? '▴' : '▾') : ''}</button>`; }).join('');
+    return !k ? '<span class="n" title="Row number">#</span>' : `<button data-k="${k}" class="${n ? 'n' : ''}${on ? ' on' : ''}" title="Sort by ${name.toLowerCase()}">${name}${on ? (S.sort.d > 0 ? '▴' : '▾') : ''}</button>`; }).join('');
 }
 $('#lhead').onclick = e => {
   const b = e.target.closest('button'); if (!b) return; const k = b.dataset.k;
   S.sort = {k, d: S.sort.k === k ? -S.sort.d : ['src', 'cmd', 'acc'].includes(k) ? 1 : -1};
-  renderHead(); $('#log').scrollTop = 0; renderLog();
+  renderHead(); renderLog(true);
 };
 renderHead();
 for (const id of ['cmd', 'stage']) $('#s-' + id).onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   S.bars[id] = b.dataset.s; [...$('#s-' + id).children].forEach(x => x.classList.toggle('on', x === b)); S.dirty = true;
 };
-function renderLog() {
-  const list = sortLog(S.log.filter(e => S.filter === 'all' || (S.filter === 'c' ? e.kind !== 'l' : e.kind === 'l')));
-  const newestFirst = S.sort.k === 't' && S.sort.d < 0;
-  const el = $('#log'), keep = el.scrollTop > 0 ? el.scrollTop + (newestFirst ? 21 * list.filter(e => e.isNew).length : 0) : 0;
-  el.innerHTML = list.length ? list.map(logRow).join('')
-    : `<div class="empty">${S.filter === 'l' ? 'No LLM responses yet.' : 'No compressed output yet. Run a command with long output in your AI agent.'}</div>`;
-  el.scrollTop = keep;
-  S.log.forEach(e => e.isNew = false);
+// The table holds every row of the chosen range. Only the rows in view are drawn, so a long table is as fast as a short one.
+const ROW = 21, table = {list: [], from: 0, a: 0, z: 0, stale: false};
+function renderLog(toTop) {
+  if (MINI) return;
+  table.stale = !S.visible; if (table.stale) return;
+  const el = $('#log'), at = el.scrollTop;
+  const held = !toTop && at > 0 ? table.list[at / ROW | 0] : null;  // the row at the top stays there when others arrive
+  const from = table.from = rangeWindow(Date.now()).from, rows = [];
+  if (S.filter !== 'l') for (const e of S.sqz) if (e.t >= from) rows.push(e);
+  if (S.filter !== 'c') for (const u of S.us) if (u.t >= from) rows.push(u);
+  const list = table.list = sortLog(rows), n = list.length;
+  $('#lsize').style.height = n * ROW + 'px';
+  const pan = el.parentElement.style;
+  pan.setProperty('--rn', Math.ceil(Math.max(2, String(n).length) * 6.2) + 2 + 'px'); pan.setProperty('--tw', S.range > 86400000 ? '75px' : '50px');
+  $('#lhead').style.paddingRight = 10 + el.offsetWidth - el.clientWidth + 'px';  // the titles stay above their columns beside a scroll bar
+  if (toTop) el.scrollTop = 0;
+  else if (held) { const i = list.indexOf(held); if (i >= 0) el.scrollTop = i * ROW + at % ROW; }
+  drawRows(true);
 }
+function drawRows(force) {
+  const el = $('#log'), n = table.list.length, a = clamp((el.scrollTop / ROW | 0) - 10, 0, n), z = Math.min(n, Math.ceil((el.scrollTop + el.clientHeight) / ROW) + 10);
+  if (!force && a === table.a && z === table.z) return;
+  table.a = a; table.z = z;
+  const box = $('#lrows'), any = S.filter === 'l' ? S.usage.size : S.filter === 'c' ? S.sqz.length : S.usage.size + S.sqz.length, last = 'in the last ' + RANGE_NAMES[S.range];
+  box.style.top = a * ROW + 'px';
+  box.innerHTML = n ? table.list.slice(a, z).map((e, i) => logRow(e, a + i + 1)).join('')
+    : `<div class="empty">${S.filter === 'l' ? `No LLM responses ${any ? last : 'yet'}.` : any ? `No output ${last}.` : 'No compressed output yet. Run a command with long output in your AI agent.'}</div>`;
+}
+$('#log').addEventListener('scroll', () => drawRows());
+new ResizeObserver(() => drawRows()).observe($('#log'));
+// Rows leave the table as they grow older than the range.
+setInterval(() => { if (S.visible && !document.hidden && rangeWindow(Date.now()).from !== table.from) renderLog(); }, 5000);
 
 // ---------------- process schematic ----------------
 // The level handwheel (HV-100) stands on the compressor; turning it sets the
@@ -936,7 +962,8 @@ function geo(w, h) {
   const wr = clamp(h * .06, 16, 27);
   const st = clamp(h * .03, 9, 15), dr = clamp(Math.min((yv - yc - 10 - 2 * st - clamp(h * .028, 8, 16)) / 4, (fy - U.y - U.h - st - 3) / 2), 18, 48) * .75;
   return {fy, ym, yb, yc, yv, T1, T2, T3, U, bx, ox, wr, dr, st, fx: Math.max(jx + 18, Math.min(jx + (T2.x - jx) * .36, T2.x - dr - 68)), fs: 2 * dr,
-    wh: [U.x + U.w * .3, U.y - wr - 16], lamp: [U.x + U.w + 30, U.y + 14], alarm: [bx + (U.x - bx) * .46, (yb + ym) / 2 - 6, clamp(h / 330, .92, 1.3)],
+    // HV-100 stands far enough left for its label ("L2 BALANCED", 64 px) to end before the blue pipe
+    wh: [Math.max(U.x + 16, Math.min(U.x + U.w * .3, ox - 8 - 64 - 16 - wr)), U.y - wr - 16], lamp: [U.x + U.w + 30, U.y + 14], alarm: [bx + (U.x - bx) * .46, (yb + ym) / 2 - 6, clamp(h / 330, .92, 1.3)],
     dial: [U.x + U.w / 2, U.y + U.h],
     inP: [[t1r, ym], [U.x, ym]],
     sP: [[ox, U.y], [ox, yc], [T2.x, yc]],
@@ -1218,7 +1245,7 @@ function drawFlow(dt, A) {
   handwheel(x, 'lvl', W1.x, W1.y, W1.r, flow.rot.lvl, Lc, live('lvl'));
   if (S.cfg) {
     const shownLvl = flow.drag && flow.drag.id === 'lvl' ? clamp(Math.round(flow.rot.lvl / STEP) + 1, 1, 5) : lvl;
-    const L = levelInfo(shownLvl), lx = W1.x + W1.r + 18;
+    const L = levelInfo(shownLvl), lx = W1.x + W1.r + 16;
     x.textAlign = 'left'; x.font = `600 9.5px ${MONO}`;
     x.fillStyle = C.dim; x.fillText('HV-100', lx, W1.y - 2);
     x.fillStyle = zoneColor(L.n); x.fillText(`L${L.n} ${L.name.toUpperCase()}`, lx, W1.y + 10);

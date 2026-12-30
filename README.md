@@ -99,7 +99,7 @@ Windows and whenever an AI agent opens. Not sure which Windows you have? *Settin
 </p>
 
 <p align="center">
-  <img src="docs/img/dashboard.png?v=0.2.9" alt="PREZ dashboard: savings rooms, process view, event log with agent, model, effort and account" width="900">
+  <img src="docs/img/dashboard.png?v=0.2.10" alt="PREZ dashboard: savings rooms, process view, event log with agent, model, effort and account" width="900">
 </p>
 
 **More:** [What it does](#what-it-does) · [How much it saves](#how-much-it-saves) · [Agents](#works-with-your-agent) ·
@@ -285,8 +285,9 @@ tool output ─► per-command filter ─► ANSI / progress ─► blank lines 
   (**FT-301**), in tokens per minute over the last five minutes, or since the last compressed output if that is longer
   ago; they follow both valves (all three sink to zero on bypass), and `≈` marks a value expected at a new level or
   after a bypass until real outputs arrive;
-- the **event log** lists every output and every Claude reply with its model, effort and account. Accounts are numbered
-  in the order PREZ first saw them; point at one to see its full name. Click a column title to sort by it, and again to
+- the **event log** lists every shortened output and every Claude reply of the chosen range (**1h** to **1y**, in its title
+  bar) with its model, effort and account; the range also sets the numbers and charts. Claude Code deletes its own logs
+  after about 30 days, so Claude replies usually go back no further. Accounts are numbered in the order PREZ first saw them; point at one to see its full name. Click a column title to sort by it, and again to
   reverse; *By command* and *By stage* sort by tokens or by name;
 - live counters for this session and all time (saved / processed), the current saving rate, Claude usage,
   savings over time, and the share per command and per stage.

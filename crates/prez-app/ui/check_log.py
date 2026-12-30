@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-# PREZ dashboard: accounts and sorting in the event log. Copyright (c) 2026 Hadi Sarhangi Fard
+# PREZ dashboard: the event log. Copyright (c) 2026 Hadi Sarhangi Fard
 # GitHub: https://github.com/Hadifard · LinkedIn: https://www.linkedin.com/in/hadi-sarhangi-fard-mech-eng
 # Project: https://github.com/Hadifard/prez-ai · SPDX-License-Identifier: MIT
 """
-Opens index.html in Chrome with made-up records and accounts and reads the event log back.
+Opens index.html in Chrome with made-up records and accounts and reads the event log back:
+accounts, sorting, row numbers, and every row of the chosen range however long the table gets.
 
     python crates/prez-app/ui/check_log.py [screenshot.png]
 """
 import pathlib
+import re
 import sys
 
 from playwright.sync_api import sync_playwright
@@ -33,6 +35,47 @@ def check(name, got, want):
         failed.append(name)
 
 
+def long_table(page):
+    """9,000 outputs and 9,000 replies in 300 days: none may be missing, and only those in view may be drawn."""
+    ms = page.evaluate("""() => { const n = Date.now(), H = 36e5, P = [], C = [], t0 = performance.now();
+      for (let i = 0; i < 9000; i++) { const t = n - 1000 - i * .8 * H;
+        P.push({ts_ms: t, cmd: 'long ' + i, before: 1000 + i, after: 100, source: 'hook', account: 'hadi@example.com'});
+        C.push({i: 'long-' + i, t: t - 60000, m: 'claude-opus-5-5', p: '', s: false, e: '', n: 's2', a: 500 + i, o: 9, r: 0, w: 0}); }
+      S.sqz = []; S.usage = new Map(); S.us = []; prez.ingest({type: 'init', claude_loaded: true, prez: P, claude: C, accounts: []});
+      return performance.now() - t0; }""")
+    size = lambda: page.evaluate("() => [table.list.length, document.querySelectorAll('#log .lrow').length < 90]")
+    span = lambda r: page.click(f"#range [data-r='{r}']")
+    top = lambda y: (page.evaluate("y => { document.querySelector('#log').scrollTop = y; }", y), page.wait_for_timeout(120))
+    row = lambda i: page.evaluate(ROWS)[i]
+    check("range buttons stand in the event log's title bar, between its name and PREZ/LLM/ALL", page.evaluate(
+        "() => { const x = s => document.querySelector(s).getBoundingClientRect(), r = x('#range'), t = x('#ftabs'), n = document.querySelector('#range').previousElementSibling.getBoundingClientRect(); return n.right < r.left && r.right < t.left && r.top === t.top; }"), True)
+    page.click("#ftabs [data-f=all]")
+    want = page.evaluate("() => [36e5, 864e5, 6048e5, 2592e6, 314496e5].map(r => { S.range = r; const f = rangeWindow(Date.now()).from; S.range = 864e5; return S.sqz.filter(e => e.t >= f).length + [...S.usage.values()].filter(e => e.t >= f).length; })")
+    got = []
+    for r in (3600000, 86400000, 604800000, 2592000000, 31449600000):
+        span(r)
+        got.append(size())
+    check("every row of 1h, 24h, 7d, 1m and 1y, and only those in view drawn", got, [[n, True] for n in want])
+    check("1y holds all 18,000", got[-1][0], 18000)
+    check("long ranges show the date", bool(re.fullmatch(r"\d\d [A-Z][a-z]{2} \d\d:\d\d", row(0)[1])), True)
+    page.click("#ftabs [data-f=c]")
+    check("the outputs counted above the table are its rows", page.evaluate("() => aggregate().rN === table.list.length"), True)
+    top(1e9)
+    check("last row", (row(-1)[0], row(-1)[3]), ("9000", "long 8999"))
+    top(21 * 4000)
+    first = lambda: page.evaluate("() => table.list[document.querySelector('#log').scrollTop / 21 | 0].cmd")
+    held = first()
+    page.evaluate("() => prez.ingest({type: 'delta', claude_loaded: true, claude: [], accounts: [], prez: [{ts_ms: Date.now(), cmd: 'just now', before: 1000, after: 30, source: 'hook'}]})")
+    check("a new row does not move the rows being read", first(), held)
+    top(0)
+    check("the new row is number 1 and the numbers run on", ([r[0] for r in page.evaluate(ROWS)[:3]], row(0)[3]), (["1", "2", "3"], "just now"))
+    page.click("#lhead [data-k=in]")
+    check("sorted over the whole range", row(0)[3], "long 8999")
+    cost = page.evaluate("() => { const t = performance.now(); for (let i = 0; i < 5; i++) renderLog(); return (performance.now() - t) / 5; }")
+    print(f"     18,001 rows: loaded in {ms:.0f} ms, refreshed in {cost:.0f} ms")
+    span(86400000)
+
+
 def main():
     with sync_playwright() as p:
         chrome = p.chromium.launch(channel="chrome", headless=True)
@@ -41,11 +84,13 @@ def main():
         page.goto(PAGE.as_uri())
         page.evaluate(FILL)
         page.hover("#log")  # holds the tab rotation
-        col = lambda i: [r[i] for r in page.evaluate(ROWS)]
+        col = lambda i: [r[i + 1] for r in page.evaluate(ROWS)]  # col(-1) is the row number
         head = lambda k: page.click(f"#lhead [data-k={k}]")
         check("newest first", col(2), ["git diff", "npm testCodex", "git log", "cargo test", "old record"])
         check("numbers and names", col(3), ["1 hadi", "3 hadi", "2 work (Acme)", "1 hadi", "—"])
+        check("row numbers", col(-1), ["1", "2", "3", "4", "5"])
         head("acc")
+        check("row numbers count from the top in every order", col(-1), ["1", "2", "3", "4", "5"])
         check("sorted by account, newest first inside each", col(2), ["git diff", "cargo test", "git log", "npm testCodex", "old record"])
         if len(sys.argv) > 1:
             page.screenshot(path=sys.argv[1])
@@ -74,6 +119,7 @@ def main():
         page.wait_for_timeout(1500)
         names = page.evaluate("() => [...document.querySelectorAll('#b-cmd .top span:first-child')].map(x => x.textContent)")
         check("bars by name", names[:-1], sorted(names[:-1]))
+        long_table(page)
         check("no script errors", errors, [])
         chrome.close()
     print("ALL PASS" if not failed else f"{len(failed)} FAILED")

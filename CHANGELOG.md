@@ -2,6 +2,18 @@
 
 PREZ by Hadi Sarhangi Fard · https://github.com/Hadifard/prez-ai
 
+## 0.2.10 (2026-12-30)
+
+- **Event log: every row of the chosen range.** The table used to stop at 500 PREZ rows and 500 LLM rows. Now it holds all
+  of the last hour, day, week, month or year, and stays fast because only the rows in view are drawn.
+- Event log: the first column numbers the rows, from 1 at the top in every sort order.
+- The range buttons (1h, 24h, 7d, 1m, 1y) moved from the window's corner to the event log's title bar. As before, they also
+  set the range of the numbers and charts. In ranges longer than a day the TIME column shows the date too.
+- **Fixed: LLM usage was incomplete with large Claude Code logs.** Only the last 48 MB of a log were read at start, so
+  older replies were missing from the table, from *LLM usage* and from *Context avoided*. Logs are now read whole, the
+  newest first.
+- HV-100's label no longer touches the blue pipe in small windows.
+
 ## 0.2.9 (2026-12-30)
 
 - The RESET button on the session card is about 30% smaller, so the numbers beside it have more room.
