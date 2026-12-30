@@ -2,6 +2,17 @@
 
 PREZ by Hadi Sarhangi Fard · https://github.com/Hadifard/prez-ai
 
+## 0.2.11 (2026-12-30)
+
+- **Fixed: model numbers were cut off in the event log** in ranges longer than a day (*Claude Opus…* instead of *Claude Opus
+  5.6*). The process drawing is a little narrower and the event log wider, so the model, its number and its effort fit at
+  every window size.
+- Process drawing: in small windows, labels, pipes, the wall lamp and the gauges no longer touch each other.
+- README: a real before and after for seven commands, one-line install and agent setup at the top, and the benchmark
+  measured again with the current version (the same 83.2%). It also said that file names and errors are never dropped;
+  the length cap on very long outputs can leave some out of the middle, and the text now says so.
+- GitHub now shows the license as MIT; added a form for reporting problems and a short guide for contributors.
+
 ## 0.2.10 (2026-12-30)
 
 - **Event log: every row of the chosen range.** The table used to stop at 500 PREZ rows and 500 LLM rows. Now it holds all

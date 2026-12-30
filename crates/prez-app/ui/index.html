@@ -112,7 +112,7 @@ canvas{display:block}
 .bar i{display:block;height:100%;transition:width .8s;background:var(--saved)}
 
 /* main */
-.main{display:grid;grid-template-columns:minmax(0,1fr) clamp(500px,39vw,590px);gap:8px;min-height:0}
+.main{display:grid;grid-template-columns:minmax(0,1fr) clamp(560px,43.5vw,660px);gap:8px;min-height:0}
 .last{font-family:var(--mono);font-size:10px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:560px}
 .last b{color:var(--text);font-weight:400} .last .g{color:var(--saved)}
 .tabs{display:flex;gap:0;border:1px solid var(--line2);border-radius:3px;overflow:hidden}
@@ -140,6 +140,8 @@ canvas{display:block}
 .lrow .d{display:flex;align-items:center;gap:4px;overflow:hidden;white-space:nowrap;color:var(--text)}
 .lrow .d .t{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .lrow .d em{flex-shrink:0}
+/* a model's name and number are never cut; if a long name leaves no room, the badges after it give way */
+.lrow .d.m .t{flex-shrink:0} .lrow .d.m em{flex-shrink:1;min-width:0;overflow:hidden}
 .lrow .d em{font-style:normal;color:var(--dim)}
 .lrow .d .prov{font-weight:600;color:var(--u-cw)}
 .lrow .d .eff{font-size:.88em;line-height:1.35;color:var(--mid);border:1px solid var(--line2);border-radius:3px;padding:0 4px}
@@ -785,7 +787,7 @@ function logRow(e, no) {
   if (e.kind === 'l') {
     const inp = e.a + e.r + e.w;
     return `${rowStart(e, no)}<span class="src l">LLM</span>
-      <span class="d" title="${esc(e.m || '')}${e.e ? ' · effort ' + esc(e.e) : ''}"><span class="t">${(([p, n]) => (p ? `<b class="prov">${p}</b> ` : '') + esc(n))(modelName(e.m))}</span>${e.e ? `<em class="eff">${esc(EFFORT[e.e] || e.e)}</em>` : ''}${e.s ? '<em>sub</em>' : ''}</span>${accCell(e)}<span class="n">${cmp(inp)}</span><span class="n">${cmp(e.o)}</span>${(v => v
+      <span class="d m" title="${esc(e.m || '')}${e.e ? ' · effort ' + esc(e.e) : ''}"><span class="t">${(([p, n]) => (p ? `<b class="prov">${p}</b> ` : '') + esc(n))(modelName(e.m))}</span>${e.e ? `<em class="eff">${esc(EFFORT[e.e] || e.e)}</em>` : ''}${e.s ? '<em>sub</em>' : ''}</span>${accCell(e)}<span class="n">${cmp(inp)}</span><span class="n">${cmp(e.o)}</span>${(v => v
         ? `<span class="n g" title="PREZ removed ${fmt(v)} tokens of tool output that this request carried: it was ${pct(v / (inp + v), 1)} smaller">−${pct(v / (inp + v), v / (inp + v) < .1 ? 1 : 0)}</span>`
         : `<span class="n" style="color:var(--dim2)" title="No tool output was shortened for this request">0%</span>`)(llmSaved().get(e.i) || 0)}</div>`;
   }
@@ -957,13 +959,14 @@ function geo(w, h) {
   const T3 = {x: tx, y: fy + 3 - h * .3, w: tw, h: h * .3};
   const yb = T2.y + Math.max(12, T2.h * .12);  // the bypass has its own inlet on TK-201, above the blue one
   const yv = T3.y + T3.h * .72;
-  const t1r = T1.x + T1.w, ox = U.x + U.w * .74;
-  const bx = t1r + (U.x - t1r) * .25, jx = ox + (T2.x - ox) * .45;
   const wr = clamp(h * .06, 16, 27);
+  // Between HV-100 (at least 13 px from the compressor's corner) and the blue pipe there is room for "L4 AGGRESSIVE", 75 px
+  const t1r = T1.x + T1.w, ox = U.x + Math.min(U.w - 14, Math.max(U.w * .74, 13 + wr + 13 + 75 + 8));
+  const bx = Math.max(t1r + (U.x - t1r) * .25, T1.x + T1.w / 2 + 62), jx = ox + (T2.x - ox) * .45;  // clear of TK-101's name
   const st = clamp(h * .03, 9, 15), dr = clamp(Math.min((yv - yc - 10 - 2 * st - clamp(h * .028, 8, 16)) / 4, (fy - U.y - U.h - st - 3) / 2), 18, 48) * .75;
-  return {fy, ym, yb, yc, yv, T1, T2, T3, U, bx, ox, wr, dr, st, fx: Math.max(jx + 18, Math.min(jx + (T2.x - jx) * .36, T2.x - dr - 68)), fs: 2 * dr,
-    // HV-100 stands far enough left for its label ("L2 BALANCED", 64 px) to end before the blue pipe
-    wh: [Math.max(U.x + 16, Math.min(U.x + U.w * .3, ox - 8 - 64 - 16 - wr)), U.y - wr - 16], lamp: [U.x + U.w + 30, U.y + 14], alarm: [bx + (U.x - bx) * .46, (yb + ym) / 2 - 6, clamp(h / 330, .92, 1.3)],
+  const fx = Math.max(jx + 18, Math.min(jx + (T2.x - jx) * .36, T2.x - dr - 68)), ur = U.x + U.w;
+  return {fy, ym, yb, yc, yv, T1, T2, T3, U, bx, ox, wr, dr, st, fx, fs: 2 * dr,
+    wh: [Math.max(U.x + 13, Math.min(U.x + U.w * .3, ox - 8 - 75 - 13 - wr)), U.y - wr - 16], lamp: [Math.min(ur + 30, (ur + fx - dr) / 2), U.y + 14], alarm: [bx + (U.x - bx) * .46, (yb + ym) / 2 - 6, clamp(h / 330, .92, 1.3)],
     dial: [U.x + U.w / 2, U.y + U.h],
     inP: [[t1r, ym], [U.x, ym]],
     sP: [[ox, U.y], [ox, yc], [T2.x, yc]],
@@ -1245,7 +1248,7 @@ function drawFlow(dt, A) {
   handwheel(x, 'lvl', W1.x, W1.y, W1.r, flow.rot.lvl, Lc, live('lvl'));
   if (S.cfg) {
     const shownLvl = flow.drag && flow.drag.id === 'lvl' ? clamp(Math.round(flow.rot.lvl / STEP) + 1, 1, 5) : lvl;
-    const L = levelInfo(shownLvl), lx = W1.x + W1.r + 16;
+    const L = levelInfo(shownLvl), lx = W1.x + W1.r + 13;
     x.textAlign = 'left'; x.font = `600 9.5px ${MONO}`;
     x.fillStyle = C.dim; x.fillText('HV-100', lx, W1.y - 2);
     x.fillStyle = zoneColor(L.n); x.fillText(`L${L.n} ${L.name.toUpperCase()}`, lx, W1.y + 10);

@@ -76,6 +76,24 @@ def long_table(page):
     span(86400000)
 
 
+def model_names(page):
+    """The longest model names with their numbers, efforts and badges, at every window size and in long and short ranges."""
+    page.evaluate("""() => { const n = Date.now(), M = ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5', 'claude-fable-5-2', 'gpt-5.6-codex-max'];
+      const claude = Array.from({length: 12000}, (_, i) => ({i: 'm' + i, t: n - 1000 - i * 5e4, m: M[i % 5], e: ['high', 'xhigh', 'max'][i % 3], s: i % 4 == 0, p: '', n: 's', a: 500 + i, o: 99999, r: 2e5, w: 9e3}));
+      S.sqz = []; S.usage = new Map(); S.us = []; prez.ingest({type: 'init', claude_loaded: true, prez: [], claude, accounts: []}); }""")
+    page.click("#ftabs [data-f=l]")
+    cut = []
+    for size in ((1180, 680), (1360, 690), (1440, 860), (1920, 1000)):
+        page.set_viewport_size({"width": size[0], "height": size[1]})
+        for r in (86400000, 31449600000):
+            page.click(f"#range [data-r='{r}']")
+            page.wait_for_timeout(80)
+            cut += page.evaluate("""() => [...document.querySelectorAll('#log .lrow .d')].filter(d => { const end = d.getBoundingClientRect().right + .5, t = d.querySelector('.t');
+              return t.scrollWidth > t.clientWidth + 1 || t.getBoundingClientRect().right > end; }).map(d => innerWidth + ': ' + d.innerText.replace(/\\n/g, ' '))""")
+    check("no model name or number is cut, at any window size and range", sorted(set(cut)), [])
+    page.click("#range [data-r='86400000']")
+
+
 def main():
     with sync_playwright() as p:
         chrome = p.chromium.launch(channel="chrome", headless=True)
@@ -120,6 +138,7 @@ def main():
         names = page.evaluate("() => [...document.querySelectorAll('#b-cmd .top span:first-child')].map(x => x.textContent)")
         check("bars by name", names[:-1], sorted(names[:-1]))
         long_table(page)
+        model_names(page)
         check("no script errors", errors, [])
         chrome.close()
     print("ALL PASS" if not failed else f"{len(failed)} FAILED")

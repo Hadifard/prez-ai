@@ -1,0 +1,29 @@
+# PREZ · https://github.com/Hadifard/prez-ai · by Hadi Sarhangi Fard (https://github.com/Hadifard)
+name: Something does not work
+description: PREZ stays at zero, setup fails, or an output lost something important
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: Remove passwords, tokens and private code before you paste anything.
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: PREZ version
+      description: "`prez --version`, or the number beside the name in the dashboard"
+    validations: { required: true }
+  - type: dropdown
+    id: system
+    attributes:
+      label: Your computer
+      options: [Windows 11, Windows 10, macOS, Linux]
+    validations: { required: true }
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Agent
+      options: [Claude Code, OpenAI Codex, GitHub Copilot CLI, Google Antigravity, Cursor, Gemini CLI, Other]
+    validations: { required: true }

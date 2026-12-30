@@ -16,7 +16,7 @@ Every number in the README comes from a script in this folder, so anyone can che
 4. If `rtk` is given (`--rtk`), run `rtk <same command>` in the same folder. An error message (for example a
    quoting failure) is recorded as "no result", not as a compressed output.
 5. Count tokens of the raw output, the PREZ result and the RTK result with `prez count`, the same estimator for all.
-6. Write `bench/results.json`; `bench/charts.py` draws `docs/img/*.svg` from it.
+6. Write `bench/results.json` (it names the PREZ version that was measured); `bench/charts.py` draws `docs/img/*.svg` from it.
 
 Each PREZ result also records which stage saved how much, so the README can show how much of the saving is
 lossless (filters and cleanup) and how much comes from the length cap (full text stored and retrievable).

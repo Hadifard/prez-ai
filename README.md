@@ -14,6 +14,18 @@
   <b>Works with Claude Code, OpenAI Codex, GitHub Copilot CLI, Google Antigravity and more.</b>
 </p>
 
+<p align="center">
+  <b>83% fewer tokens</b> on a public benchmark · <b>70%</b> on the outputs it changed in 6 days of real use<br>
+  <a href="#before-and-after">See a real before and after</a> · <a href="#connect-your-agent">Connect your agent</a> ·
+  <a href="#how-much-it-saves">Benchmark</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Hadifard/prez-ai/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/Hadifard/prez-ai?color=13a66b"></a>
+  <a href="https://github.com/Hadifard/prez-ai/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Hadifard/prez-ai/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
+</p>
+
 ## Install
 
 **Click the file for your computer. The download starts right away.**
@@ -29,8 +41,30 @@
 | Fedora / RHEL / openSUSE | ⬇ [**prez-0.2.10-1.x86_64.rpm**](https://github.com/Hadifard/prez-ai/releases/download/v0.2.10/prez-0.2.10-1.x86_64.rpm)<br>⬇ [**prez-0.2.10-1.aarch64.rpm**](https://github.com/Hadifard/prez-ai/releases/download/v0.2.10/prez-0.2.10-1.aarch64.rpm) (ARM) | `sudo dnf install ./prez-0.2.10-1.x86_64.rpm`, then `prez init` |
 
 **Then close Claude Code completely and open it again.** That is all: PREZ now works by itself. You do not need Git, a
-GitHub account or administrator rights on Windows. Setup also connects OpenAI Codex, GitHub Copilot CLI and Google
-Antigravity if they are on your computer; restart them too. Codex asks you once to trust the new hook (type `/hooks`).
+GitHub account or administrator rights on Windows.
+
+**Or install with one line in a terminal:**
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/Hadifard/prez-ai/main/install.ps1 | iex
+```
+
+macOS and Linux:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Hadifard/prez-ai/main/install.sh | sh
+```
+
+### Connect your agent
+
+| Agent | What to do |
+|---|---|
+| **Claude Code**, **OpenAI Codex**, **GitHub Copilot CLI**, **Google Antigravity** | nothing: setup connects the ones it finds; restart them. Codex asks you once to trust the new hook (type `/hooks`). Installed one later? Run `prez init` |
+| **Cursor** | in your project folder: `prez init --agent cursor` |
+| **Gemini CLI** | in your project folder: `prez init --agent gemini-md` |
+| Windsurf, Copilot in VS Code, others | [all agents, and what PREZ writes to their settings](#works-with-your-agent) |
 
 **Where the files are**
 
@@ -60,19 +94,7 @@ which the agent runs no commands stays at zero.
 - **Uninstall:** [below](#uninstall). **Something else?** [Tell me](https://github.com/Hadifard/prez-ai/issues).
 
 <details>
-<summary>Install from a terminal, portable files, and what setup changes on your PC</summary>
-
-Windows (PowerShell):
-
-```powershell
-irm https://raw.githubusercontent.com/Hadifard/prez-ai/main/install.ps1 | iex
-```
-
-macOS and Linux:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/Hadifard/prez-ai/main/install.sh | sh
-```
+<summary>Portable files, and what setup changes on your PC</summary>
 
 Check it with `prez --version` (`prez 0.2.10`) and see your savings with `prez gain`.
 
@@ -88,24 +110,84 @@ Windows and whenever an AI agent opens. Not sure which Windows you have? *Settin
 ---
 
 <p align="center">
-  <a href="https://github.com/Hadifard/prez-ai/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/Hadifard/prez-ai?color=13a66b"></a>
-  <a href="https://github.com/Hadifard/prez-ai/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Hadifard/prez-ai/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
+  <img src="docs/img/dashboard.png?v=0.2.11" alt="PREZ dashboard: savings rooms, process view, event log with agent, model, effort and account" width="900">
 </p>
 
-<p align="center">
-  <b>83% fewer tokens</b> on a public benchmark of everyday commands ·
-  <b>70%</b> on the outputs it changed in 6 days of real use
-</p>
-
-<p align="center">
-  <img src="docs/img/dashboard.png?v=0.2.10" alt="PREZ dashboard: savings rooms, process view, event log with agent, model, effort and account" width="900">
-</p>
-
-**More:** [What it does](#what-it-does) · [How much it saves](#how-much-it-saves) · [Agents](#works-with-your-agent) ·
+**More:** [Before and after](#before-and-after) · [What it does](#what-it-does) · [How much it saves](#how-much-it-saves) · [Agents](#works-with-your-agent) ·
 [Compression levels](#compression-levels) · [How it works](#how-it-works) · [Safety](#what-prez-never-does) ·
 [Dashboard](#the-dashboard) · [Commands](#commands) · [Uninstall](#uninstall) · [Build](#build-from-source) ·
 [Questions](#questions) · [Author](#author)
+
+## Before and after
+
+Real outputs from public projects at fixed versions, at the default level. All are part of the
+[benchmark](#how-much-it-saves); the last two rows are the smallest savings in it.
+
+| The agent runs | in | Without PREZ | With PREZ | Fewer tokens |
+|---|---|---:|---:|---:|
+| `grep -rn 'def ' src` | flask 3.0.0 | 11,942 | 946 | **92%** |
+| `git show HEAD~1` | express 4.19.2 | 5,487 | 1,059 | **81%** |
+| `ls -la` | flask 3.0.0 | 515 | 124 | **76%** |
+| `git diff HEAD~6 HEAD` | flask 3.0.0 | 2,024 | 773 | **62%** |
+| `git show HEAD~1` | flask 3.0.0 | 774 | 460 | **41%** |
+| `git show HEAD~1` | ripgrep 14.1.0 | 268 | 191 | **29%** |
+| `git log --stat -5` | express 4.19.2 | 655 | 484 | **26%** |
+
+`ls` and the last three rows only lose noise. The first two and `git diff` are also cut in the middle: the model sees how
+many lines are missing and which command prints them.
+
+<details>
+<summary><b>What the agent reads for <code>git show</code> in flask</b>: every change, without git's extra header lines</summary>
+
+```diff
+=== CHANGES.rst
+@@ -9,6 +9,7 @@ Unreleased
+ -   Restructure the code such that the Flask (app) and Blueprint
+  classes have Sans-IO bases. :pr:`5127`
+ -   Allow self as an argument to url_for. :pr:`5264`
++-   Require Werkzeug >= 3.0.0.
+
+ Version 2.3.3
+=== pyproject.toml
+@@ -20,7 +20,7 @@ classifiers = [
+ ]
+ requires-python = ">=3.8"
+ dependencies = [
+-    "Werkzeug>=2.3.7",
++    "Werkzeug>=3.0.0",
+  "Jinja2>=3.1.2",
+  "itsdangerous>=2.1.2",
+=== requirements/tests-pallets-min.in
+@@ -1,4 +1,4 @@
+-Werkzeug==2.3.7
++Werkzeug==3.0.0
+ Jinja2==3.1.2
+ MarkupSafe==2.1.1
+ itsdangerous==2.1.2
+=== requirements/tests-pallets-min.txt
+@@ -1,4 +1,4 @@
+-# SHA1:fe057f95a98251b053eec8fa27df0feb722c70e8
++# SHA1:fbb9fae044c2e7d895de9b3d7cbb40a11a822f04
+ #
+ # This file is autogenerated by pip-compile-multi
+ # To update, run:
+@@ -18,5 +18,5 @@ markupsafe==2.1.1
+-werkzeug==2.3.7
++werkzeug==3.0.0
+  [+5 lines]
+```
+
+</details>
+
+**Try it yourself** after installing, on any command. This counts the tokens without PREZ and with it:
+
+```sh
+git clone --branch 3.0.0 https://github.com/pallets/flask && cd flask
+git show HEAD~1 | prez count
+prez run -- git show HEAD~1 | prez count
+```
+
+Token counts are PREZ's own estimate, the same for both columns: Claude's tokenizer is not public.
 
 ## What it does
 
@@ -115,8 +197,9 @@ later turn, because the output stays in the conversation.
 
 PREZ sits between the command and the model:
 
-- it **removes the noise** and keeps errors, warnings, file paths and line numbers;
-- it **shortens very long output** and keeps the full text on your computer, where the agent can fetch it (`prez show <id>`);
+- it **removes that noise** and keeps the errors and warnings;
+- it **shortens very long output**: the beginning, the end and the errors in between stay, and the full text is kept on
+  your computer, where the agent can fetch it (`prez show <id>`);
 - it **leaves the rest alone**: output it cannot make at least 5% smaller, and source files the agent reads to edit.
 
 With Claude Code you do nothing: commands run exactly as Claude wrote them, and PREZ only replaces the output Claude
@@ -143,13 +226,13 @@ column. Full method: [docs/benchmark.md](docs/benchmark.md).
 |---|---:|---:|---:|---:|
 | `git log -20` | 6,115 | 3,051 | **50%** | 51% |
 | `git log --stat -5` | 1,765 | 1,221 | **31%** | 0% |
-| `git show HEAD~1` | 6,529 | 1,711 | **74%** | 22% |
-| `git diff HEAD~6 HEAD` | 10,253 | 2,872 | **72%** | 27% |
-| `grep -rn <pattern> <dir>` | 52,989 | 2,927 | **94%** | 68% |
-| `find . -type f` | 9,646 | 2,542 | **74%** | failed¹ |
+| `git show HEAD~1` | 6,529 | 1,710 | **74%** | 22% |
+| `git diff HEAD~6 HEAD` | 10,253 | 2,869 | **72%** | 27% |
+| `grep -rn <pattern> <dir>` | 52,989 | 2,924 | **94%** | 68% |
+| `find . -type f` | 9,646 | 2,539 | **74%** | failed¹ |
 | `ls -la` | 1,771 | 423 | **76%** | 64% |
 | `ls -laR <dir>` | 2,291 | 593 | **74%** | 66% |
-| **All 24 outputs** | **91,359** | **15,340** | **83.2%** | 56.3%² |
+| **All 24 outputs** | **91,359** | **15,330** | **83.2%** | 56.3%² |
 
 ¹ RTK 1.4.0 passed the `-not -path` expression to `find` unquoted, and `find` exited with an error.
 ² On the 21 outputs where RTK produced a result. PREZ saves 84.3% on those same 21.
@@ -165,9 +248,9 @@ how to get it.
 | Level | Budget per output | Saved | of which lossless |
 |---|---:|---:|---:|
 | L1 Minimal | 8,000 tokens | 50.9% | 31.9% |
-| **L2 Balanced** (default) | **1,200 tokens** | **83.2%** | **34.0%** |
+| **L2 Balanced** (default) | **1,200 tokens** | **83.2%** | **34.1%** |
 | L3 Firm | 800 tokens | 87.0% | 35.5% |
-| L4 Aggressive | 500 tokens | 90.3% | 35.4% |
+| L4 Aggressive | 500 tokens | 90.4% | 35.4% |
 | L5 Maximum | 300 tokens | 93.3% | 35.3% |
 
 ### Real use: 6 days of one developer's Claude Code sessions
@@ -219,6 +302,29 @@ compressed, so approvals and sandbox rules are not affected. Installed one of th
 more, or `prez init --agent codex` (`copilot`, `antigravity`) for just one. The dashboard opens by itself when Claude, Codex, the ChatGPT app, Copilot CLI or
 Antigravity starts, and the event log shows which agent and which model (with its effort) each row came from.
 
+<details>
+<summary>What <code>prez init</code> writes to <code>~/.claude/settings.json</code></summary>
+
+```json
+{
+  "hooks": {
+    "PostToolUse": [
+      { "matcher": "Bash|PowerShell|Grep|Read",
+        "hooks": [{ "type": "command", "command": "<your home>/.prez/bin/prez.exe hook post", "timeout": 30 }] }
+    ],
+    "SessionStart": [
+      { "matcher": "",
+        "hooks": [{ "type": "command", "command": "<your home>/.prez/bin/prez.exe hook session", "timeout": 30 }] }
+    ]
+  }
+}
+```
+
+The first hook shortens outputs; the second starts the dashboard. Your other settings and hooks stay as they are, and
+`prez init --uninstall` takes these out again.
+
+</details>
+
 For the other agents, run `prez init --agent …` in your project folder. It adds a short, clearly marked
 block to that agent's instruction file and leaves the rest of the file alone; the agent then calls
 `prez run` itself. `--uninstall` removes PREZ again in both cases.
@@ -255,8 +361,8 @@ tool output ─► per-command filter ─► ANSI / progress ─► blank lines 
 - **Per-command filters**: git status/log/diff/show, cargo, npm/pnpm/yarn/jest/vitest, pytest, pip,
   `ls`/`dir`/`Get-ChildItem`, `grep`/`rg`/`findstr`, `find`/`fd`, docker, kubectl, PowerShell tables and
   `Format-List`, Python output (numpy reprs, long floats, padded tables).
-- **Signal detection**: lines with errors, warnings, failures, panics, tracebacks, assertions, `file:line`
-  locations or diff hunks are never dropped by any stage.
+- **Signal detection**: lines with errors, warnings, failures, panics, tracebacks, assertions or `file:line` locations are
+  kept by filters and cleanup, and come first when the length cap picks lines from the middle.
 - **Repeated outputs**: if a command prints exactly what it printed earlier in the same session, the model
   gets a one-line note instead of the whole thing again.
 - **Budget cap**: keeps the beginning and the end, plus important lines from the middle, up to the level's
@@ -269,7 +375,7 @@ tool output ─► per-command filter ─► ANSI / progress ─► blank lines 
   Only logs and data files (`.log`, `.txt`, `.out`, `.jsonl`, `.csv`, …) are compressed on Read.
 - Change a line of file content printed by `cat`, `sed -n`, `head`, `type` and similar commands. That output is
   only shortened from the middle, with a marker, when it is longer than twice the level's budget (never at L1).
-- Drop an error, warning, file path or line number.
+- Cut text without saying so. A shortened output says how many lines are missing and which command prints all of them.
 - Send anything over the network.
 - Make output longer: if a result isn't at least 5% smaller, the original goes through.
 
@@ -327,10 +433,16 @@ With the `.deb` or `.rpm`: run `prez init --uninstall`, then `sudo apt remove pr
 
 ## Build from source
 
-Requires [Rust](https://rustup.rs) 1.80 or newer.
+Requires [Rust](https://rustup.rs) 1.80 or newer. Only the `prez` command, straight from GitHub:
 
 ```sh
-git clone https://github.com/Hadifard/prez-ai && cd prez-ai
+cargo install --locked --git https://github.com/Hadifard/prez-ai prez-cli && prez init
+```
+
+Everything (`--depth 1` skips older versions of the installers, which makes the download much smaller):
+
+```sh
+git clone --depth 1 https://github.com/Hadifard/prez-ai && cd prez-ai
 cargo build --release -p prez-cli          # the prez command (all platforms)
 cargo build --release -p prez-app          # the dashboard (Windows)
 cargo test -p prez-core -p prez-cli
@@ -345,8 +457,9 @@ Layout: `crates/prez-core` (compression engine), `crates/prez-cli` (the `prez` c
 
 ## Questions
 
-**Will the model miss something?** Errors, warnings, paths and line numbers are always kept. Anything the length cap
-cuts is stored, and the model is told how to fetch it. At L2, a third of the benchmark saving loses nothing at all; the
+**Will the model miss something?** Filters and cleanup keep errors and warnings. The length
+cap on very long outputs keeps the beginning, the end and the error lines in between as far as they fit; the full text is
+stored, and the model is told how to fetch it. At L2, a third of the benchmark saving loses nothing at all; the
 rest is the cap on very long outputs.
 
 **Does it slow things down?** The hook runs a native program for a few milliseconds per output.
