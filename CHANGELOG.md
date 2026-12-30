@@ -2,6 +2,10 @@
 
 PREZ by Hadi Sarhangi Fard · https://github.com/Hadifard/prez-ai
 
+## 0.2.9 (2026-12-30)
+
+- The RESET button on the session card is about 30% smaller, so the numbers beside it have more room.
+
 ## 0.2.8 (2026-12-30)
 
 - **Setup connects OpenAI Codex, GitHub Copilot CLI and Google Antigravity by itself** if they are on the computer. Until

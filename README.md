@@ -10,8 +10,8 @@
 
 <p align="center">
   <b>Cuts the tokens your AI coding agent spends reading command output.</b><br>
-  <b>Free, for Windows, macOS and Linux.<br>
-  <b>Works with Claude Code, OpenAI Codex, GitHub Copilot CLI, Google Antigravity and more.<br>
+  <b>Free, for Windows, macOS and Linux.</b><br>
+  <b>Works with Claude Code, OpenAI Codex, GitHub Copilot CLI, Google Antigravity and more.</b>
 </p>
 
 ## Install
@@ -99,7 +99,7 @@ Windows and whenever an AI agent opens. Not sure which Windows you have? *Settin
 </p>
 
 <p align="center">
-  <img src="docs/img/dashboard.png?v=0.2.8" alt="PREZ dashboard: savings rooms, process view, event log with agent, model, effort and account" width="900">
+  <img src="docs/img/dashboard.png?v=0.2.9" alt="PREZ dashboard: savings rooms, process view, event log with agent, model, effort and account" width="900">
 </p>
 
 **More:** [What it does](#what-it-does) · [How much it saves](#how-much-it-saves) · [Agents](#works-with-your-agent) ·

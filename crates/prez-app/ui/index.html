@@ -76,7 +76,7 @@ canvas{display:block}
 .kpi:last-child{border-right:0}
 /* Wall-mounted emergency stop (red mushroom on a yellow box, ISO 13850 colours): resets this session. */
 .kpi.ses{position:relative;padding-right:66px}
-.estop{position:absolute;top:50%;right:12px;transform:translateY(-50%);background:none;border:0;padding:0;cursor:pointer;border-radius:50%}
+.estop{position:absolute;top:50%;right:10px;transform:translateY(-50%);background:none;border:0;padding:0;cursor:pointer;border-radius:50%}
 .estop svg{display:block;filter:drop-shadow(0 3px 4px rgba(0,0,0,.6))}
 .estop .head{transform-origin:50px 50px;transition:transform .12s ease-out,filter .12s}
 .estop:hover .head{filter:brightness(1.1)}
@@ -92,10 +92,10 @@ canvas{display:block}
 .kpi.room>.s .pc{display:block;font-size:13px;color:#8fa3b3}
 .kpi.room>.s .pc b{font-size:15px;font-weight:600;color:#4da3ff;font-variant-numeric:tabular-nums}
 .kpi.room.ra{padding-left:calc(15% + 6px);padding-right:calc(15% + 4px)}
-.kpi.room.rb{padding-left:calc(22.5% + 6px);padding-right:70px}
+.kpi.room.rb{padding-left:calc(22.5% + 6px);padding-right:50px}
 .kpi.room>.lbl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kpi.room.rb .v{font-size:23px}
-.kpi.room .mount{position:absolute;right:3px;top:0;width:60px;height:104px;z-index:1;pointer-events:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5))}
+.kpi.room .mount{position:absolute;right:-5px;top:0;width:60px;height:104px;z-index:1;pointer-events:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5))}
 .kpi.room .estop{z-index:3}
 /* rooms:end */
 .kpi .v{font-weight:300;font-size:26px;line-height:1.1;margin-top:6px;font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:-.01em;font-family:var(--sans)}
@@ -299,9 +299,10 @@ html.mini #mini{display:flex;flex-direction:column;position:fixed;inset:0;isolat
           <linearGradient id="mt-plate" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6f7983"/><stop offset=".5" stop-color="#4a535c"/><stop offset="1" stop-color="#2f363d"/></linearGradient>
           <radialGradient id="mt-screw" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#dfe4e8"/><stop offset=".6" stop-color="#8e979f"/><stop offset="1" stop-color="#4a5259"/></radialGradient>
         </defs>
-        <path d="M37 78 C37 90 47 92 47 106" fill="none" stroke="#101215" stroke-width="3.2"/>
-        <path d="M36.4 78 C36.4 90 46.4 92 46.4 106" fill="none" stroke="#3a4048" stroke-width=".8"/>
-        <rect x="27" y="-2" width="6" height="30" fill="url(#mt-pipe)"/>
+        <g transform="translate(30 52) scale(.71) translate(-30 -52)">
+        <path d="M37 78 C37 90 47 92 47 106 V130" fill="none" stroke="#101215" stroke-width="3.2"/>
+        <path d="M36.4 78 C36.4 90 46.4 92 46.4 106 V130" fill="none" stroke="#3a4048" stroke-width=".8"/>
+        <rect x="27" y="-30" width="6" height="58" fill="url(#mt-pipe)"/>
         <rect x="23.5" y="7" width="13" height="3.6" rx="1" fill="#5d6770" stroke="#22282e" stroke-width=".5"/>
         <circle cx="25.4" cy="8.8" r=".8" fill="#c8ced3"/><circle cx="34.6" cy="8.8" r=".8" fill="#c8ced3"/>
         <rect x="25" y="22.5" width="10" height="4.5" rx="1" fill="#6c767f" stroke="#22282e" stroke-width=".5"/>
@@ -314,9 +315,10 @@ html.mini #mini{display:flex;flex-direction:column;position:fixed;inset:0;isolat
           <circle cx="9.5" cy="72.5" r="2.5" fill="url(#mt-screw)"/><path d="M8 72.5h3M9.5 71v3" stroke="#3a4148" stroke-width=".7"/>
           <circle cx="50.5" cy="72.5" r="2.5" fill="url(#mt-screw)"/><path d="M49 72.5h3M50.5 71v3" stroke="#3a4148" stroke-width=".7"/>
         </g>
+        </g>
       </svg><!--/mount-->
       <button class="estop" id="estop" title="Reset this session's counters (all-time totals are kept)">
-        <svg width="42" height="42" viewBox="0 0 100 100" aria-hidden="true">
+        <svg width="30" height="30" viewBox="0 0 100 100" aria-hidden="true">
           <defs>
             <radialGradient id="es-plate" cx=".45" cy=".4" r=".65"><stop offset="0" stop-color="#ffe31f"/><stop offset=".8" stop-color="#fcd80e"/><stop offset="1" stop-color="#e9c200"/></radialGradient>
             <linearGradient id="es-chrome" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4f6f8"/><stop offset=".35" stop-color="#9aa1a8"/><stop offset=".55" stop-color="#e6e9ec"/><stop offset="1" stop-color="#6d747b"/></linearGradient>
@@ -324,8 +326,8 @@ html.mini #mini{display:flex;flex-direction:column;position:fixed;inset:0;isolat
             <path id="es-arc" d="M 19 50 A 31 31 0 0 1 81 50"/>
           </defs>
           <circle cx="50" cy="50" r="48.5" fill="url(#es-plate)" stroke="#c9a300" stroke-width="1"/>
-          <text font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="400" letter-spacing="2.2" fill="#111"><textPath href="#es-arc" startOffset="50%" text-anchor="middle">RESET</textPath></text>
-          <text x="50" y="91" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="400" letter-spacing="1.2" fill="#111">STOP</text>
+          <text font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="600" letter-spacing="1.6" fill="#111"><textPath href="#es-arc" startOffset="50%" text-anchor="middle">RESET</textPath></text>
+          <text x="50" y="91" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" letter-spacing=".8" fill="#111">STOP</text>
           <circle cx="50" cy="51.5" r="26" fill="#000" opacity=".22"/>
           <circle cx="50" cy="50" r="25.5" fill="url(#es-chrome)"/>
           <circle cx="50" cy="50" r="23" fill="#5d6268"/>
